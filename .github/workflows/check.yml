@@ -1,0 +1,35 @@
+name: Project checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  cpu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+      - name: Install media test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          python -m pip install numpy
+      - name: Check source and shell syntax
+        run: |
+          python -m compileall -q generation services tests
+          git ls-files -z -- '*.sh' | xargs -0 -r -n1 bash -n
+          git ls-files -z -- '*.mjs' '*.js' | xargs -0 -r -n1 node --check
+      - name: Test generation and media timing
+        working-directory: generation
+        run: python -m unittest discover -v
+      - name: Exercise device pairing and WebSocket delivery
+        run: |
+          bash deploy/setup-guide.sh
+          node --test services/guide/test/pairing.test.mjs
