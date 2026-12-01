@@ -1,0 +1,53 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 016e743..dc5030e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -17,7 +17,7 @@ include(CheckCXXCompilerFlag)
+ CHECK_CXX_COMPILER_FLAG("-std=c++11" COMPILER_SUPPORTS_CXX11)
+ CHECK_CXX_COMPILER_FLAG("-std=c++0x" COMPILER_SUPPORTS_CXX0X)
+ if(COMPILER_SUPPORTS_CXX11)
+-   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
++   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17")
+    add_definitions(-DCOMPILEDWITHC11)
+    message(STATUS "Using flag -std=c++11.")
+ elseif(COMPILER_SUPPORTS_CXX0X)
+@@ -113,7 +113,7 @@ include/SerializationUtils.h
+ include/Config.h
+ include/Settings.h)
+ 
+-add_subdirectory(Thirdparty/g2o)
++set_source_files_properties(src/Optimizer.cc src/LoopClosing.cc PROPERTIES COMPILE_OPTIONS -O1)
+ 
+ target_link_libraries(${PROJECT_NAME}
+ ${OpenCV_LIBS}
+diff --git a/src/LoopClosing.cc b/src/LoopClosing.cc
+index 319afb5..f127613 100644
+--- a/src/LoopClosing.cc
++++ b/src/LoopClosing.cc
+@@ -982,7 +982,7 @@ void LoopClosing::CorrectLoop()
+         unique_lock<mutex> lock(mMutexGBA);
+         mbStopGBA = true;
+ 
+-        mnFullBAIdx++;
++        mnFullBAIdx = true;
+ 
+         if(mpThreadGBA)
+         {
+@@ -1233,7 +1233,7 @@ void LoopClosing::MergeLocal()
+         unique_lock<mutex> lock(mMutexGBA);
+         mbStopGBA = true;
+ 
+-        mnFullBAIdx++;
++        mnFullBAIdx = true;
+ 
+         if(mpThreadGBA)
+         {
+@@ -1806,7 +1806,7 @@ void LoopClosing::MergeLocal2()
+         unique_lock<mutex> lock(mMutexGBA);
+         mbStopGBA = true;
+ 
+-        mnFullBAIdx++;
++        mnFullBAIdx = true;
+ 
+         if(mpThreadGBA)
+         {

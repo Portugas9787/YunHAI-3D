@@ -1,0 +1,9 @@
+# Install alongside 4DAnyone's renderer dependencies in the same Python environment.
+torch>=2.8,<2.9
+torchvision>=0.23,<0.24
+websockets>=16,<17
+transformers>=5.17,<5.18
+huggingface-hub>=1.5,<2
+numpy>=2,<3
+safetensors>=0.4
+opencv-python>=4.10,<5

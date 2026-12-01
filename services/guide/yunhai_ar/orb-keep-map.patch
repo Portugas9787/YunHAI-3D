@@ -1,0 +1,24 @@
+diff --git a/src/Tracking.cc b/src/Tracking.cc
+--- a/src/Tracking.cc
++++ b/src/Tracking.cc
+@@ -1963,7 +1963,9 @@
+                     {
+                         mState = LOST;
+                     }
+-                    else if(pCurrentMap->KeyFramesInMap()>10)
++                    // Keep visual mono maps available to the AR session's relocalizer.
++                    // The caller resets explicitly after confirming a scene change.
++                    else if(mSensor == System::MONOCULAR || pCurrentMap->KeyFramesInMap()>10)
+                     {
+                         // cout << "KF in map: " << pCurrentMap->KeyFramesInMap() << endl;
+                         mState = RECENTLY_LOST;
+@@ -2002,8 +2004,8 @@
+                         // Relocalization
+                         bOK = Relocalization();
+                         //std::cout << "mCurrentFrame.mTimeStamp:" << to_string(mCurrentFrame.mTimeStamp) << std::endl;
+                         //std::cout << "mTimeStampLost:" << to_string(mTimeStampLost) << std::endl;
+-                        if(mCurrentFrame.mTimeStamp-mTimeStampLost>3.0f && !bOK)
++                        if(mSensor != System::MONOCULAR && mCurrentFrame.mTimeStamp-mTimeStampLost>3.0f && !bOK)
+                         {
+                             mState = LOST;
+                             Verbose::PrintMess("Track Lost...", Verbose::VERBOSITY_NORMAL);
