@@ -21,13 +21,27 @@ install -d -m 700 "$HOME/.config/yunhai-3d"
 test -e "$HOME/.config/yunhai-3d/guide.env" || install -m 600 deploy/guide.env.example "$HOME/.config/yunhai-3d/guide.env"
 ```
 
-首次编辑 `~/.config/yunhai-3d/guide.env`，填入 `DASHSCOPE_API_KEY`。按账户地域设置 `QWEN_AUDIO_REALTIME_BASE_URL` 和记忆模型的 `QWEN_AUDIO_MEMORY_BASE_URL`（若有需要），系统音色或自有音色可以通过 `QWEN_OMNI_REALTIME_VOICE` 设置。语音使用上游支持的实时模型。若已通过 nvm 安装 Node，为 systemd 配置 `YUNHAI_NODE` 的绝对路径。[DashScope 实时接口](https://help.aliyun.com/zh/model-studio/realtime)
+首次编辑 `~/.config/yunhai-3d/guide.env`，填入 `DASHSCOPE_API_KEY`。示例使用千问 AI 平台按量付费接口，对应 `sk-ws-` 开头的密钥。实时语音通过 `QWEN_AUDIO_REALTIME_BASE_URL=wss://maas.qianwenaiapi.com/api-ws/v1/realtime` 连接，文本记忆接口为 `QWEN_AUDIO_MEMORY_BASE_URL=https://maas.qianwenaiapi.com/compatible-mode/v1`。使用阿里云百炼业务空间时，按账号地域将这些地址换成该业务空间的官方接口。系统音色或自有音色可以通过 `QWEN_OMNI_REALTIME_VOICE` 设置。若已通过 nvm 安装 Node，为 systemd 配置 `YUNHAI_NODE` 的绝对路径。[千问实时接口](https://platform.qianwenai.com/docs/api-reference/real-time-multimodal/websocket-access) · [百炼实时接口](https://help.aliyun.com/zh/model-studio/realtime)
 
-网页和手机共用服务器端的百炼凭据。请从部署地域的百炼业务空间创建常规 API Key，并确认该业务空间可调用 `qwen3.5-omni-flash-realtime`。Token Plan 的订阅密钥仅供编程和智能体工具交互使用，不适用于共享导览后端。[获取百炼 API Key](https://help.aliyun.com/zh/model-studio/get-api-key) · [Token Plan 使用范围](https://help.aliyun.com/zh/model-studio/token-plan-permissions-and-usage)
+网页和手机共用服务端的按量付费凭据。请在所用平台确认业务空间能调用 `qwen3.5-omni-flash-realtime`。Token Plan 的订阅密钥仅供编程和智能体工具交互使用，不适用于共享导览后端。[千问平台密钥](https://platform.qianwenai.com/docs/api-reference/preparation/api-key) · [百炼业务空间密钥](https://help.aliyun.com/zh/model-studio/get-api-key) · [Token Plan 使用范围](https://help.aliyun.com/zh/model-studio/token-plan-permissions-and-usage)
 
 **更换已有密钥。** 在服务器上编辑上述 `guide.env` 中的 `DASHSCOPE_API_KEY`。若单独配置了 `QWEN_API_KEY`，业务助手继续使用其独立凭据。使用 systemd 的部署执行 `systemctl --user restart yunhai-guide@voice`；业务助手共用本次更换的密钥时，同时重启 `yunhai-guide@assistant`。前台部署则重新启动相应进程。用已配对的浏览器发起一次语音对话，收到语音回复即可验证新凭据。Git 仓库中的 `deploy/guide.env.example` 保持空值。
 
+更换账号或业务空间后，请确认新凭据能访问 `QWEN_OMNI_REALTIME_VOICE` 指定的复刻音色。先留空使用模型默认音色可验证语音链路；云海自有音色需在新账号下准备并填入对应音色 ID。Windows 已有部署由 `Start-Yunhai.ps1` 读取当前用户的 `%LOCALAPPDATA%\YunhaiGuide\assistant-deployment.dpapi` 加密配置，更新其中 `voice.DASHSCOPE_API_KEY` 后重新启动导览。业务助手共用该凭据时同步更新 `backend.QWEN_API_KEY`。
+
 若调整业务后端端口，需同时设置 ASSISTANT_AGENT_SERVER_PORT 和 ASSISTANT_AGENT_URL。语音与媒体端口须不同，取值为 1024 至 65535，并避开 8088 和其他已用端口。
+
+如需将同一凭据同步到团队仓库的 GitHub Actions Secret，可用已获该仓库 Secrets 写权限的 GitHub CLI 运行以下 Bash 命令。它从当前部署配置读取密钥，通过标准输入交给 CLI。再次运行可更新同名 Secret。
+
+```bash
+(
+  set +x
+  set -eu
+  source "${YUNHAI_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/yunhai-3d/guide.env}"
+  : "${DASHSCOPE_API_KEY:?请先填写服务器语音密钥}"
+  printf '%s' "$DASHSCOPE_API_KEY" | gh secret set DASHSCOPE_API_KEY --repo Portugas9787/YunHAI-3D
+)
+```
 
 默认安装目录为 `~/.local/share/yunhai-3d/guide`，上游 checkout 默认为同级的 `assistant-agent`。可在运行安装器前通过 `YUNHAI_GUIDE_RUNTIME` 与 `YUNHAI_ASSISTANT_ROOT` 指定绝对路径，并在 guide.env 中保留同样的设置。安装器基于上游固定提交导出一份运行副本，使用锁文件安装 Node 依赖。每次更新项目后重新执行安装器并重启服务。
 
