@@ -1,0 +1,6 @@
+* text=auto eol=lf
+# Unified diffs carry a space prefix on blank context lines.
+*.patch whitespace=-blank-at-eol
+*.png binary
+*.jpg binary
+*.woff2 binary
