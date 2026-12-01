@@ -1,0 +1,87 @@
+# 在 Linux 上运行 YunHAI 3D
+
+以下命令都从仓库根目录运行。完整部署使用同一台 Linux 主机。需要 Git、Bash、OpenSSL、curl、Node 22.22.2+（22.x）或 24.15+（24.x）和 npm 10+。GPU、CUDA 与 Python 环境按[角色生成说明](../generation/README.md)配置。服务器只对访客开放 HTTPS 入口。
+
+| 进程 | 默认监听 | 用途 |
+| --- | --- | --- |
+| Assistant Agent | 127.0.0.1:8088 | 业务任务、工具和会话服务 |
+| 语音 Gateway | 127.0.0.1:3101 | 桌面网页、本机配对管理与语音会话 |
+| 媒体服务 | 127.0.0.1:8081 | 媒体协议接入 |
+| AR worker | 127.0.0.1:8766 | 相机跟踪与动态高斯渲染 |
+| 手机与远程桌面 HTTPS | 0.0.0.0:3443 | 已配对浏览器的网页、语音及导览 |
+
+## 安装网关
+
+1. 按[业务后端说明](../services/assistant/README.md)安装 Assistant Agent。使用下文的 assistant 启动项时，业务模型默认通过 Qwen 读取同一份 DASHSCOPE_API_KEY；如需独立凭据可在 guide.env 中指定 QWEN_API_KEY。可选工具请按后端说明另行配置。
+2. 安装语音和网页集成，再建立当前用户的运行配置。
+
+```bash
+bash deploy/setup-guide.sh
+install -d -m 700 "$HOME/.config/yunhai-3d"
+install -m 600 deploy/guide.env.example "$HOME/.config/yunhai-3d/guide.env"
+```
+
+首次编辑 `~/.config/yunhai-3d/guide.env`，填入 `DASHSCOPE_API_KEY`。按账户地域设置 `QWEN_AUDIO_REALTIME_BASE_URL` 和记忆模型的 `QWEN_AUDIO_MEMORY_BASE_URL`（若有需要），系统音色或自有音色可以通过 `QWEN_OMNI_REALTIME_VOICE` 设置。语音使用上游支持的实时模型。若已通过 nvm 安装 Node，为 systemd 配置 `YUNHAI_NODE` 的绝对路径。[DashScope 实时接口](https://help.aliyun.com/zh/model-studio/realtime)
+
+若调整业务后端端口，需同时设置 ASSISTANT_AGENT_SERVER_PORT 和 ASSISTANT_AGENT_URL。语音与媒体端口须不同，取值为 1024 至 65535，并避开 8088 和其他已用端口。
+
+默认安装目录为 `~/.local/share/yunhai-3d/guide`，上游 checkout 默认为同级的 `assistant-agent`。可在运行安装器前通过 `YUNHAI_GUIDE_RUNTIME` 与 `YUNHAI_ASSISTANT_ROOT` 指定绝对路径，并在 guide.env 中保留同样的设置。安装器基于上游固定提交导出一份运行副本，使用锁文件安装 Node 依赖。每次更新项目后重新执行安装器并重启服务。
+
+## 准备 AR
+
+先完成[角色模型生成](../generation/README.md)。将 `YUNHAI_MODEL_DIR` 设为包含 `segment_01/yunhai_4dgs.npz` 的输出目录，后续编号分段会按序加载。可选的 `yunhai_audio.m4a` 放在输出目录，或用 `YUNHAI_AUDIO` 指定小于 2 MiB 的 AAC/M4A 文件。省略音轨可以静音开启导览，语音回答仍会驱动人物动画。
+
+在 Ubuntu 22.04 上安装 CMake、C++ 编译器及原生依赖，再构建 Pangolin、ORB-SLAM3 和进程间跟踪接口。固定的 ORB 源码自带压缩词典；脚本对同一版本应用补丁、解压词典并编译 bridge。显存、内存、磁盘余量需满足自己的模型规模。内存较小时使用 `MAX_JOBS=1`。
+
+```bash
+sudo apt-get update
+sudo apt-get install -y build-essential cmake git libeigen3-dev libopencv-dev \
+  libboost-serialization-dev libssl-dev libgl1-mesa-dev libglew-dev libepoxy-dev libx11-dev \
+  libwayland-dev wayland-protocols libxkbcommon-dev libegl1-mesa-dev libglx-dev
+MAX_JOBS=2 bash deploy/build-tracker.sh
+bash deploy/fetch-scene-model.sh
+"$HOME/.venvs/yunhai-4dgs/bin/python" -m pip install -r services/guide/yunhai_ar/requirements.txt
+```
+
+跟踪器默认写到 `~/.local/share/yunhai-3d/orb`，SegFormer 写到同级 `scene-segformer`。如已有依赖，可配置 `YUNHAI_ORB_HOST`、`YUNHAI_ORB_VOCABULARY`、`YUNHAI_SCENE_MODEL`。渲染进程默认读取 `~/.local/share/yunhai-3d/4DAnyone` 以及 `~/.venvs/yunhai-4dgs/bin/python`，也可设置 `YUNHAI_4DANYONE_ROOT` 和 `YUNHAI_RENDER_PYTHON`。GPU 环境需要正确的 CUDA_HOME、nvcc 路径和 PyTorch CUDA 构建，首次渲染可能编译 CUDA 扩展。配置箱体或场地时可通过 `YUNHAI_CAMERA_HEIGHT`（米）与 `YUNHAI_FOCAL_FACTOR` 调整标定近似值。
+
+## 配置浏览器 HTTPS
+
+**使用域名**。为服务器域名配置 DNS，将 TLS 证书链和私钥路径填写到 `YUNHAI_TLS_CERT`、`YUNHAI_TLS_KEY`。例如公网访问 `https://guide.example.org:3443` 时，`YUNHAI_PUBLIC_ORIGIN` 应与这个地址一致，`YUNHAI_HTTPS_PORT=3443`。端口 443 可由管理员通过已有的四层转发映射到本机 3443，此时公开 origin 写为 `https://guide.example.org`。证书更新后重启 HTTPS 服务。
+
+**使用局域网 IP**。替换下面的 `LAN_IP` 为服务器实际 IPv4 地址，创建仅用于现场演示的 CA 和含 IP SAN 的服务证书。通过可信渠道把 `yunhai-ca.cer` 安装并信任到参与设备，私钥保留在服务器。Android 或鸿蒙通过凭据设置安装 CA，iPhone 安装描述文件后在「证书信任设置」中开启完全信任。然后设置 `YUNHAI_PUBLIC_ORIGIN=https://实际IP:3443` 并让手机连接同一网络。
+
+```bash
+bash deploy/make-lan-cert.sh LAN_IP
+```
+
+## 启动与配对
+
+在四个终端中分别启动这些进程。已有独立运行的业务后端时，沿用该进程即可。若只使用文字和语音，将配置里的 `YUNHAI_AR_WORKER_PORT` 设为 0，运行 assistant、voice 和 https。
+
+```bash
+bash deploy/guide.sh assistant
+bash deploy/guide.sh ar
+bash deploy/guide.sh voice
+bash deploy/guide.sh https
+```
+
+桌面本机可打开 [http://127.0.0.1:3101](http://127.0.0.1:3101)。在服务器新终端给一个设备签发配对码，访客用手机系统浏览器扫码并点击「连接并进入」。远程桌面浏览器也使用配对码中的同一个 HTTPS 域名/IP 和端口。使用「语音对话」时允许麦克风，使用「视频通话」和「AR导览」时允许相机。
+
+```bash
+bash deploy/guide.sh pair "访客设备"
+```
+
+持续运行时，可用以下四个 systemd 用户服务接管上述进程。先结束占用相同端口的前台实例。服务读取 `~/.config/yunhai-3d/guide.env`，写入用户态的状态目录。若主机需要在用户退出会话后继续工作，管理员可为运行用户启用 systemd linger。查看日志用 `journalctl --user -u yunhai-guide@ar -f`。
+
+```bash
+bash deploy/install-user-services.sh
+systemctl --user enable --now yunhai-guide@assistant yunhai-guide@ar yunhai-guide@voice yunhai-guide@https
+systemctl --user status yunhai-guide@assistant yunhai-guide@ar yunhai-guide@voice yunhai-guide@https
+```
+
+安装后可以运行隔离的配对测试。该测试使用一次性证书和设备身份，启动真实网关和 HTTPS 服务，完成授权和导览 WebSocket 帧往返。业务服务和 GPU 输出由测试桩提供。实际模型、说话打断和实景定位可用已配对浏览器试用。
+
+```bash
+node --test services/guide/test/pairing.test.mjs
+```
