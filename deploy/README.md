@@ -18,10 +18,14 @@
 ```bash
 bash deploy/setup-guide.sh
 install -d -m 700 "$HOME/.config/yunhai-3d"
-install -m 600 deploy/guide.env.example "$HOME/.config/yunhai-3d/guide.env"
+test -e "$HOME/.config/yunhai-3d/guide.env" || install -m 600 deploy/guide.env.example "$HOME/.config/yunhai-3d/guide.env"
 ```
 
 首次编辑 `~/.config/yunhai-3d/guide.env`，填入 `DASHSCOPE_API_KEY`。按账户地域设置 `QWEN_AUDIO_REALTIME_BASE_URL` 和记忆模型的 `QWEN_AUDIO_MEMORY_BASE_URL`（若有需要），系统音色或自有音色可以通过 `QWEN_OMNI_REALTIME_VOICE` 设置。语音使用上游支持的实时模型。若已通过 nvm 安装 Node，为 systemd 配置 `YUNHAI_NODE` 的绝对路径。[DashScope 实时接口](https://help.aliyun.com/zh/model-studio/realtime)
+
+网页和手机共用服务器端的百炼凭据。请从部署地域的百炼业务空间创建常规 API Key，并确认该业务空间可调用 `qwen3.5-omni-flash-realtime`。Token Plan 的订阅密钥仅供编程和智能体工具交互使用，不适用于共享导览后端。[获取百炼 API Key](https://help.aliyun.com/zh/model-studio/get-api-key) · [Token Plan 使用范围](https://help.aliyun.com/zh/model-studio/token-plan-permissions-and-usage)
+
+**更换已有密钥。** 在服务器上编辑上述 `guide.env` 中的 `DASHSCOPE_API_KEY`。若单独配置了 `QWEN_API_KEY`，业务助手继续使用其独立凭据。使用 systemd 的部署执行 `systemctl --user restart yunhai-guide@voice`；业务助手共用本次更换的密钥时，同时重启 `yunhai-guide@assistant`。前台部署则重新启动相应进程。用已配对的浏览器发起一次语音对话，收到语音回复即可验证新凭据。Git 仓库中的 `deploy/guide.env.example` 保持空值。
 
 若调整业务后端端口，需同时设置 ASSISTANT_AGENT_SERVER_PORT 和 ASSISTANT_AGENT_URL。语音与媒体端口须不同，取值为 1024 至 65535，并避开 8088 和其他已用端口。
 
