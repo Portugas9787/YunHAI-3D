@@ -1,15 +1,19 @@
 # Fixed-Route Navigation v1
 
+本目录保存的是 **固定路线导航 v1**：沿提前录制并确定的 A 到 B 路线，实时定位用户的位置与朝向，并给出前进、转弯、转身和到达提示。它不是允许用户任意行走并自动重新规划路径的全局导航。
+
+后续全局导航将作为另一套独立实现开发；本版本保留作为固定路线导航，不混用两套功能与验收结果。目前本目录保持独立运行，尚未接入 YunHAI-3D 的设备、语音或渲染接口。
+
 用 RGB 视频建图，在三栏窗口中实时显示镜头的位置、朝向和固定路线导航提示。仓库提供一张可直接使用的展位地图和用于重建它的 12 段录像。建图和导航均可在 CPU 上运行。
 
 ## 首次安装
 
-在 Windows x64 上安装 **64 位 Python 3.12**、Git 和 Git LFS，然后在 PowerShell 运行以下命令。私有仓库需要读取权限。[Python for Windows](https://www.python.org/downloads/windows/) · [Git for Windows](https://gitforwindows.org/) · [Git LFS](https://git-lfs.com/)
+在 Windows x64 上安装 **64 位 Python 3.12**、Git 和 Git LFS，然后在 PowerShell 运行以下命令。[Python for Windows](https://www.python.org/downloads/windows/) · [Git for Windows](https://gitforwindows.org/) · [Git LFS](https://git-lfs.com/)
 
 ```powershell
 git lfs install
-git clone https://github.com/Portugas9787/fixed-route-navigation-v1.git
-cd fixed-route-navigation-v1
+git clone https://github.com/Portugas9787/YunHAI-3D.git
+cd "YunHAI-3D/services/navigation/Fixed-Route Navigation/Fixed-Route Navigation v1"
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements.txt
 ```
@@ -18,7 +22,7 @@ python -m venv .venv
 
 ## 导航
 
-在仓库根目录双击 `Start-Navigation.cmd`，默认播放 Video 5。要播放 Video 7，运行：
+在 `services/navigation/Fixed-Route Navigation/Fixed-Route Navigation v1/` 目录双击 `Start-Navigation.cmd`，默认播放 Video 5。以下命令也在该目录运行。要播放 Video 7，运行：
 
 ```powershell
 .\Start-Navigation.cmd 7
