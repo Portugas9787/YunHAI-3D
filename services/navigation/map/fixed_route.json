@@ -1,0 +1,76 @@
+{
+  "mode": "demonstration",
+  "reference": "native_first_to_last",
+  "source_video": "map_turn_around.mp4",
+  "source_video_sha256": "ffb4e761700bac4bb0ecfe5c5f83617cf35b254229470dd056a3dc9433b06913",
+  "map_frozen_sha256": "18f34e77f20b6d5902c6d80f1f8d19558836295878d2f57c355596d37332d319",
+  "map_coordinates_sha256": "36075805ef54d958a109da69e56251b4ebb6f5e2c122c0f77506b614afa0d70e",
+  "cell_width_new_map_units": 0.10551035556543154,
+  "path_relative_xy": [
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.5708855622022555,
+      4.254844316808105
+    ],
+    [
+      -0.6875026897174036,
+      6.880248447733807
+    ],
+    [
+      1.7663380449329564,
+      11.991720914328347
+    ],
+    [
+      13.245433542366442,
+      9.90494267111501
+    ],
+    [
+      11.886272178784553,
+      4.478086491872237
+    ],
+    [
+      10.178516694065653,
+      3.842439576071492
+    ]
+  ],
+  "units": "monocular map units",
+  "native_SE_in_new_relative_xy": [
+    [
+      0.0,
+      0.0
+    ],
+    [
+      10.178516694065653,
+      3.842439576071492
+    ]
+  ],
+  "evidence": {
+    "method": "time-ordered recorded camera centers projected onto map floor plane, simplified inside the route guidance corridor",
+    "registered_source_views": 1237,
+    "source_keyframe_indices": [
+      0,
+      91,
+      432,
+      578,
+      957,
+      1034,
+      1236
+    ],
+    "source_times_s": [
+      0.0,
+      21.098333333333333,
+      75.995,
+      99.09333333333333,
+      154.49,
+      169.49,
+      194.12166666666667
+    ],
+    "max_raw_to_simplified_distance_map_units": 0.678780276381036,
+    "simplification_tolerance_map_units": 0.7385724889580207,
+    "occupancy_assessed": false,
+    "conflict_path_indices": []
+  }
+}

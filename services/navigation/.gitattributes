@@ -1,0 +1,9 @@
+# Preserve the signed map and prebuilt indexes byte for byte.
+* -text
+
+*.mp4 filter=lfs diff=lfs merge=lfs -text
+*.db filter=lfs diff=lfs merge=lfs -text
+*.bin filter=lfs diff=lfs merge=lfs -text
+*.npy filter=lfs diff=lfs merge=lfs -text
+*.npz filter=lfs diff=lfs merge=lfs -text
+*.flann filter=lfs diff=lfs merge=lfs -text

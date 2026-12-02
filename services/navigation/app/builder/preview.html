@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>路线建图</title>
+  <style>
+    :root { color-scheme:light; --ink:#183337; --muted:#5a6c69; --line:#d7dfda; --teal:#007f83; --route:#bd7125; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; background:#f3f5f1; color:var(--ink); font:15px/1.55 "Microsoft YaHei UI","Microsoft YaHei",sans-serif; }
+    main { width:min(100%,1480px); margin:auto; padding:clamp(18px,3.3vw,50px); }
+    h1,h2,p,ol,dl,dd { margin:0; }
+    header,.card-head,.legend,.status,.item { display:flex; align-items:center; }
+    header { justify-content:space-between; gap:20px; }
+    h1 { font-size:clamp(28px,3vw,42px); letter-spacing:-.045em; line-height:1.2; }
+    h2 { font-size:19px; letter-spacing:-.025em; }
+    #source { color:var(--muted); overflow-wrap:anywhere; margin-top:5px; }
+    .status { gap:8px; font-weight:600; white-space:nowrap; }
+    .status::before { content:""; display:block; width:9px; height:9px; border-radius:50%; background:var(--teal); }
+    .status[data-tone="error"] { color:#9a4135; }
+    .status[data-tone="error"]::before { background:#ad4537; }
+    .stages { margin:clamp(20px,2.3vw,33px) 0 22px; display:grid; grid-template-columns:repeat(6,1fr); gap:6px; list-style:none; padding:0; }
+    .stages li { border-top:3px solid #d7dfd9; padding:7px 0 0; color:#687774; font-size:13px; }
+    .stages li[data-state="past"] { border-color:#78acad; color:#49615d; }
+    .stages li[data-state="active"] { border-color:var(--teal); color:#006e72; font-weight:bold; }
+    .stages li[data-state="failed"] { border-color:#ad4537; color:#95392e; font-weight:bold; }
+    .panels { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:clamp(14px,1.8vw,25px); align-items:start; }
+    section { min-width:0; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+    .card-head { min-height:55px; justify-content:space-between; gap:12px; padding:10px 18px; }
+    .detail { font-size:13px; color:var(--muted); }
+    .counter { font-variant-numeric:tabular-nums; }
+    .picture,.plot { display:grid; place-items:center; position:relative; overflow:hidden; }
+    .picture { color:#dce5df; background:#1c3032; aspect-ratio:16/9; }
+    .picture img,.picture canvas,.plot img,.plot canvas { position:absolute; width:100%; height:100%; inset:0; object-fit:contain; }
+    #features { pointer-events:none; }
+    #feature-note { padding:8px 18px 0; }
+    .plot { min-height:200px; height:min(48vh,470px); background:#fafbf7; }
+    .empty { padding:0 24px; text-align:center; font-size:14px; }
+    .plot .empty { color:#526760; }
+    dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:15px 18px; gap:11px; }
+    dt { color:var(--muted); font-size:13px; }
+    dd { margin-top:3px; font:600 clamp(21px,2vw,28px)/1.3 Consolas,monospace; font-variant-numeric:tabular-nums; }
+    .legend { color:#52645d; font-size:13px; gap:18px; padding:12px 18px; border-top:1px solid var(--line); }
+    .item { gap:7px; }
+    .item i { display:block; }
+    .swatch-route { width:23px; height:3px; border-radius:3px; background:var(--route); }
+    .swatch-point { width:6px; height:6px; border-radius:50%; background:#94a6a0; }
+    #message,#output,#connection { margin-top:14px; overflow-wrap:anywhere; }
+    #message { color:var(--ink); }
+    #message.error,#connection { color:#9a4135; }
+    #output { color:var(--muted); font-size:13px; }
+    @media(max-width:760px) {
+      main { padding:18px; } .stages { grid-template-columns:repeat(3,1fr); row-gap:9px; }
+      .panels { grid-template-columns:1fr; } .plot { height:min(84vw,460px); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1>路线建图</h1><p id="source"></p></div>
+      <span id="status" class="status" role="status">正在连接</span>
+    </header>
+    <ol class="stages" aria-label="建图阶段">
+      <li>选取关键帧</li><li>提取图像特征</li><li>跨帧匹配</li><li>恢复相机轨迹</li><li>测量三维地标</li><li>生成定位地图</li>
+    </ol>
+    <div class="panels">
+      <section aria-labelledby="reference-heading">
+        <div class="card-head"><h2 id="reference-heading">参考视频关键帧</h2><span id="frame-time" class="detail counter"></span></div>
+        <div class="picture">
+          <span class="empty" id="frame-empty">等待读取参考画面</span>
+          <img id="frame" hidden alt="建图程序选取的参考视频关键帧">
+          <canvas id="features" hidden aria-hidden="true"></canvas>
+        </div>
+        <p id="feature-note" class="detail" hidden></p>
+        <dl>
+          <div><dt>已选关键帧</dt><dd id="keyframes">—</dd></div>
+          <div><dt>已定位关键帧</dt><dd id="registered">—</dd></div>
+          <div><dt>三维地标</dt><dd id="landmarks">—</dd></div>
+        </dl>
+      </section>
+      <section aria-labelledby="map-heading">
+        <div class="card-head"><h2 id="map-heading">路线俯视图</h2><span id="map-kind" class="detail"></span></div>
+        <div class="plot">
+          <span class="empty" id="map-empty">相机位置解算后，将在这里显示路线。</span>
+          <canvas id="geometry" hidden width="680" height="680" aria-label="建图已恢复的相机轨迹和三维地标水平投影"></canvas>
+          <img id="map" hidden alt="供导航使用的最终路线与视觉地标俯视图">
+        </div>
+        <div class="legend">
+          <span class="item"><i class="swatch-route"></i>相机轨迹</span>
+          <span class="item"><i class="swatch-point"></i>视觉地标</span>
+        </div>
+      </section>
+    </div>
+    <p id="message"></p><p id="output" hidden></p><p id="connection" hidden></p>
+  </main>
+  <script>
+    'use strict';
+    const el = id => document.getElementById(id);
+    const steps = Array.from(document.querySelectorAll('.stages li'));
+    const phaseIndex = {frames:0,features:1,matching:2,solve:3,triangulate:4,geometry:4,assets:5,orb:5,patches:5,basemap:5,search:5,done:6};
+    const phaseText = {
+      frames:'选取关键帧', features:'提取图像特征', matching:'跨帧匹配',
+      solve:'恢复相机轨迹', triangulate:'测量三维地标', geometry:'参考几何已恢复',
+      assets:'生成定位地图', orb:'建立定位索引', patches:'生成参考图像块', basemap:'绘制俯视底图', search:'保存视觉搜索索引',
+      done:'建图完成', error:'建图失败'
+    };
+    const phaseNote = {
+      frames:'程序从参考视频中选取视角有变化的画面。',
+      features:'正在从关键帧中提取可重复识别的图像特征。',
+      matching:'正在将不同画面中相同的特征配对。',
+      solve:'正在综合跨帧匹配，求解各个关键帧拍摄时的位置和朝向。',
+      triangulate:'正在根据多个视角的观测确定地标的三维位置。',
+      geometry:'相机轨迹和地标已恢复。',
+      assets:'正在为实时定位生成索引、参考图像块和俯视底图。',
+      orb:'正在将能在视频中快速识别的图像特征关联到三维地标。',
+      patches:'正在为不同视角保存参考图像块，供导航时匹配。',
+      basemap:'正在把恢复的相机轨迹和视觉地标投影到导航使用的俯视底图。',
+      search:'正在将三维地标的特征和搜索索引存入地图，供之后的导航直接读取。',
+      done:'这张地图可以用于实时定位。'
+    };
+    const ctx = el('geometry').getContext('2d');
+    let phase = -1, frameVersion = null, geomVersion = null, finalLoaded = false;
+    let featureVersion = null;
+    let stopped = false, busy = false, retry = 0, failures = 0;
+
+    function text(id, value) {
+      const node = el(id);
+      if (node.textContent !== value) node.textContent = value;
+    }
+    function counter(id, value) {
+      if (Number.isFinite(value)) text(id, value.toLocaleString('zh-CN'));
+    }
+    function showStages(state) {
+      const stage = state.stage;
+      const current = phaseIndex[stage === 'error' ? state.failed_stage : stage] ?? phase;
+      phase = current;
+      steps.forEach((node, i) => {
+        const kind = i < current ? 'past' : i !== current ? 'pending' : stage === 'error' ? 'failed' : 'active';
+        node.dataset.state = kind;
+        if (kind === 'active') node.setAttribute('aria-current','step');
+        else node.removeAttribute('aria-current');
+      });
+      text('status',phaseText[stage] || '准备建图');
+      el('status').dataset.tone = stage === 'error' ? 'error' : '';
+      text('message',state.message || phaseNote[stage] || '');
+      el('message').classList.toggle('error',stage === 'error');
+      if (stage === 'error' && !state.geometry) text('map-empty','本次建图未恢复出可显示的相机轨迹。');
+      if (stage === 'done' && state.output) {
+        text('output','地图目录　'+state.output); el('output').hidden=false;
+      }
+    }
+    function drawGeometry(g) {
+      const finite = p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+      const route = (g.route || []).filter(finite);
+      const points = (g.points || []).filter(finite);
+      if (!route.length) return;
+      let xmin=route[0][0],xmax=xmin,ymin=route[0][1],ymax=ymin;
+      for (const [x,y] of route) {
+        xmin=Math.min(x,xmin); xmax=Math.max(x,xmax);
+        ymin=Math.min(y,ymin); ymax=Math.max(y,ymax);
+      }
+      const side=el('geometry').width, span=Math.max(xmax-xmin,ymax-ymin,1e-6);
+      const scale=side*.77/span, cx=(xmin+xmax)/2, cy=(ymin+ymax)/2;
+      const toX=x=>side*.5+(x-cx)*scale, toY=y=>side*.5-(y-cy)*scale;
+      ctx.clearRect(0,0,side,side); ctx.fillStyle='#a1b1aa';
+      for (const [x,y] of points) ctx.fillRect(toX(x)-1,toY(y)-1,2,2);
+      ctx.strokeStyle='#bd7125'; ctx.lineWidth=4; ctx.lineJoin=ctx.lineCap='round'; ctx.beginPath();
+      const breaks=new Set(g.breaks || []);
+      route.forEach(([x,y],i)=>{
+        if(i===0 || breaks.has(i)) ctx.moveTo(toX(x),toY(y));
+        else ctx.lineTo(toX(x),toY(y));
+      });
+      ctx.stroke();
+      for (const p of [route[0],route[route.length-1]]) {
+        ctx.fillStyle='#bd7125'; ctx.beginPath();ctx.arc(toX(p[0]),toY(p[1]),5,0,2*Math.PI);ctx.fill();
+      }
+      el('geometry').hidden=false;el('map-empty').hidden=true;
+      text('map-kind','重建预览 · 相对尺度');
+    }
+    async function imageFor(id, url) {
+      const next = new Image();
+      next.src = url;
+      await next.decode();
+      const target=el(id);
+      next.id=target.id; next.alt=target.alt;
+      target.replaceWith(next);
+    }
+    function showFeatures(features) {
+      const overlay=el('features'), note=el('feature-note'), frame=el('frame');
+      if (frameVersion === null || features?.frame_version !== frameVersion || !Array.isArray(features.points) || !features.points.length) {
+        overlay.hidden=true; note.hidden=true; featureVersion=null;
+        return;
+      }
+      if (featureVersion === frameVersion) return;
+      const points=features.points.filter(p=>Array.isArray(p) && p.length === 2 &&
+        p.every(v=>Number.isFinite(v) && v >= 0 && v <= 1));
+      if (!points.length || !frame.naturalWidth || !frame.naturalHeight) return;
+      // Both layers use the same intrinsic aspect ratio and CSS object-fit: contain.
+      // Their pixels stay aligned when the panel resizes or the source is portrait.
+      overlay.width=frame.naturalWidth;
+      overlay.height=frame.naturalHeight;
+      const brush=overlay.getContext('2d');
+      const radius=Math.max(2,Math.min(overlay.width,overlay.height)*.009);
+      const count=Math.min(64,points.length);
+      brush.beginPath();
+      for (let i=0;i<count;i++) {
+        const [u,v]=points[Math.floor(i*points.length/count)];
+        const x=u*overlay.width, y=v*overlay.height;
+        brush.moveTo(x+radius,y);
+        brush.arc(x,y,radius,0,Math.PI*2);
+      }
+      brush.lineWidth=radius*.85; brush.strokeStyle='#163b3c'; brush.stroke();
+      brush.lineWidth=radius*.42; brush.strokeStyle='#73ffda'; brush.stroke();
+      text('feature-note','青绿色圆圈为本帧抽样显示的 '+count+' 个 SIFT 图像特征点。');
+      overlay.hidden=false; note.hidden=false; featureVersion=frameVersion;
+    }
+    async function updateImages(s) {
+      const promises=[];
+      if (s.frame_version !== undefined && s.frame_version !== null && s.frame_version !== frameVersion) {
+        promises.push(imageFor('frame','/frame/'+encodeURIComponent(s.frame_version)+'.jpg').then(()=>{
+          frameVersion=s.frame_version; el('frame-empty').hidden=true;
+          showFeatures(s.features);
+          const t=s.frame_time ?? s.seconds;
+          if (Number.isFinite(t)) {
+            const duration=Number.isFinite(s.duration_s) ? ' / '+s.duration_s.toFixed(1) : '';
+            text('frame-time',t.toFixed(1)+duration+' 秒');
+          }
+        }));
+      }
+      if (s.map_ready && !finalLoaded) {
+        promises.push(imageFor('map','/map.png').then(()=>{
+          finalLoaded=true; el('geometry').hidden=true; el('map-empty').hidden=true; text('map-kind','定位底图 · 相对尺度');
+        }));
+      }
+      await Promise.allSettled(promises);
+    }
+    function update(s) {
+      text('source',s.source || '');
+      showFeatures(s.features);
+      showStages(s);
+      counter('keyframes',s.keyframes);counter('registered',s.registered ?? s.geometry?.registered);
+      counter('landmarks',s.landmarks ?? s.geometry?.landmarks);
+      if (!finalLoaded && s.geometry) {
+        const key=s.geometry.version ?? [s.geometry.registered ?? s.registered, s.geometry.landmarks ?? s.landmarks,
+          s.geometry.route?.length, s.geometry.points?.length].join('/');
+        if (key !== geomVersion) { drawGeometry(s.geometry);geomVersion=key; }
+      }
+    }
+    async function poll() {
+      if (busy || stopped) return;
+      busy=true;
+      try {
+        const response=await fetch('/state',{cache:'no-store'});
+        if (!response.ok) throw Error();
+        const s=await response.json();failures=0;el('connection').hidden=true;
+        update(s);
+        await updateImages(s);
+        if (s.stage === 'error' || (s.stage === 'done' && (finalLoaded || !s.map_ready))) stopped=true;
+      } catch {
+        if (++failures>=2) {
+          text('connection','与建图程序的连接已中断，当前画面已保留。');el('connection').hidden=false;
+        }
+      } finally {
+        busy=false;
+        if (!stopped) retry=setTimeout(poll,(failures || document.hidden) ? 2500 : 1000);
+      }
+    }
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden && !busy && !stopped){clearTimeout(retry);poll();}});
+    poll();
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+# Windows x64, CPython 3.12
+av==17.0.1
+numpy==2.4.4
+opencv-python==4.13.0.92
+Pillow==12.2.0
+pycolmap==4.2.1
