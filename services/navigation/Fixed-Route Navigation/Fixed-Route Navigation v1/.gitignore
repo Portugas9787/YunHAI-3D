@@ -1,0 +1,10 @@
+/.cache/
+/.venv/
+/runtime/
+*.whl
+/map/current.json
+/map/walk-*/
+/map/.building-*/
+__pycache__/
+*.pyc
+*.pyo

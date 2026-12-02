@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>固定路线导航</title>
+  <style>
+    :root{color-scheme:light;--ink:#183730;--muted:#536961;--border:#d3ded6;--teal:#087d75;--orange:#ac6829;--purple:#7045b0;--paper:#f0f3ee}
+    *{box-sizing:border-box} [hidden]{display:none!important}
+    body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "Microsoft YaHei UI","Microsoft YaHei","Inter",sans-serif}
+    h1,h2,p{margin:0} header{background:#fafcf9;border-bottom:1px solid var(--border)}
+    .bar,main{width:min(100%,1740px);margin:auto;padding-inline:clamp(16px,2.1vw,34px)}
+    .bar,.identity,.heading,.row,.key,.legend,.transport,.hud,.action{display:flex;align-items:center}
+    .bar{min-height:88px;justify-content:space-between;gap:14px}.identity{gap:14px}
+    .mark{width:42px;height:42px;border-radius:12px;background:#11665d;display:grid;place-items:center}
+    .mark:after{content:"";width:25px;height:25px;background:white;clip-path:polygon(4% 78%,93% 5%,69% 98%,49% 69%)}
+    h1{font-size:clamp(23px,2vw,33px);letter-spacing:.01em;line-height:1.25}
+    button{padding:8px 15px;border:1px solid var(--border);border-radius:9px;color:var(--ink);background:#fff;font:600 14px/1.4 inherit;font-family:inherit;cursor:pointer}
+    button:hover:enabled,button:focus-visible{border-color:var(--teal);outline-color:var(--teal)} button:disabled{background:#e5e7e6;border-color:#d3d6d4;color:#626a66;cursor:default}
+    .video-controls{display:flex;align-items:center;gap:10px;min-width:0}.video-controls label{font-size:14px;color:var(--muted)}
+    .video-controls select{font:inherit;font-size:14px;color:var(--ink);background:#fff;border:1px solid var(--border);border-radius:9px;padding:7px 8px;max-width:min(34vw,300px);min-width:0}
+    .video-controls select:focus-visible{outline-color:var(--teal)}.video-controls select:disabled{background:#f1f3f1;color:var(--muted)}
+    #newWindow{color:var(--teal);font-size:14px;white-space:nowrap;text-underline-offset:3px}
+    @media(max-width:620px){.video-controls{gap:6px}.video-controls label{display:none}.bar{flex-wrap:wrap;padding-block:10px}}
+    main{padding-top:clamp(16px,1.75vw,27px);padding-bottom:20px}
+    .panels{display:grid;grid-template-columns:1.03fr 1fr 1fr;gap:clamp(12px,1.2vw,20px);align-items:stretch}
+    section{min-width:0;display:flex;flex-direction:column;padding:0 clamp(13px,1.3vw,23px);border:1px solid var(--border);border-radius:18px;background:#fff;overflow:hidden}
+    .heading{justify-content:space-between;gap:9px;padding:20px 0 16px;border-bottom:1px solid var(--border)}
+    h2{font-size:clamp(19px,1.55vw,26px);line-height:1.35}.sub,.caption{color:var(--muted);font-size:clamp(12px,1vw,15px)}
+    .viewport{margin:17px 0 0;border-radius:12px;overflow:hidden;position:relative}
+    .camera{aspect-ratio:16/9;background:#132321;display:grid;place-items:center;color:#e2eae5}
+    .camera canvas,.camera video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+    .camera canvas[data-mode="native"]{visibility:hidden}
+    .hud{position:absolute;left:12px;bottom:12px;gap:8px;padding:7px 12px;border-radius:8px;background:rgba(18,36,33,.9);color:white;font-size:clamp(13px,1.05vw,17px);font-weight:bold}
+    .needle{display:block;width:35px;height:35px;flex:none;color:var(--purple)}
+    .needle::before{content:"";display:block;width:100%;height:100%;background:currentColor;clip-path:polygon(50% 4%,79% 39%,60% 39%,60% 93%,40% 93%,40% 39%,21% 39%)}
+    .needle[data-symbol^="bend-"]::before{clip-path:polygon(8% 92%,8% 55%,10% 44%,16% 34%,25% 27%,37% 24%,58% 24%,58% 6%,96% 33%,58% 60%,58% 42%,38% 42%,32% 44%,28% 48%,26% 55%,26% 92%)}
+    .needle[data-symbol="bend-left"]::before{transform:scaleX(-1)}
+    .needle[data-symbol="uturn"]::before,.needle[data-symbol="uturn-left"]::before{clip-path:polygon(9% 94%,9% 40%,12% 27%,20% 16%,31% 10%,44% 8%,57% 11%,67% 18%,73% 28%,76% 40%,76% 54%,92% 54%,67% 88%,42% 54%,58% 54%,58% 41%,56% 34%,51% 28%,44% 26%,36% 27%,30% 32%,27% 41%,27% 94%)}
+    .needle[data-symbol="uturn-left"]::before{transform:scaleX(-1)}
+    #hudArrow{color:#ddcaff;width:22px;height:22px}
+    .mapbox,.localbox{background:#edf1eb;border:1px solid #d7e0d8}
+    canvas{display:block;width:100%;height:auto}.mapbox canvas{aspect-ratio:1.27}.localbox canvas{aspect-ratio:1.54}
+    .clock-info{flex:1;min-height:98px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:16px 0 12px}
+    .clock{display:flex;align-items:baseline;gap:6px;font:650 clamp(30px,2.7vw,48px)/1.12 "Segoe UI","Roboto",sans-serif;font-variant-numeric:tabular-nums}
+    .clock small{font:15px/1.4 "Microsoft YaHei UI",sans-serif;color:var(--muted)}
+    .row{margin-top:auto;min-height:59px;justify-content:space-between;gap:10px;border-top:1px solid var(--border)}
+    .row .number,.timecode{font-variant-numeric:tabular-nums}.number{font-size:clamp(15px,1.2vw,20px);font-weight:600}
+    .legend{gap:10px 16px;flex-wrap:wrap;margin:12px 0 15px;color:#53675f;font-size:12px}
+    .key{gap:6px}.swatch{width:20px;height:3px;border-radius:4px;display:inline-block}.route{background:var(--orange)}.trail{background:var(--teal)}
+    .tip{width:9px;height:12px;background:var(--teal);clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%);transform:rotate(21deg)}
+    .localTag,.localMessage{position:absolute;pointer-events:none}
+    .localTag{top:10px;left:10px;padding:3px 8px;border-radius:5px;color:#3e5851;background:rgba(255,255,255,.91);font-size:12px}
+    .localMessage{inset:0;display:grid;place-items:center;padding:12px;text-align:center;color:#51665d;font-weight:600}
+    .action{flex:1;gap:11px;padding:15px 0 16px;min-height:69px;font-size:clamp(19px,2vw,31px);font-weight:700;line-height:1.25}
+    #guidance[data-state=guiding] .action{color:var(--purple)} #guidance:not([data-state=guiding]) .action{color:#607369}
+    .transport{margin-top:16px;gap:18px;border:1px solid var(--border);border-radius:12px;background:#fafcf9;padding:14px clamp(14px,1.3vw,22px)}
+    .track{flex:1;height:5px;border-radius:6px;background:#d5ded8;overflow:hidden}.track i{display:block;width:0;height:100%;background:var(--teal);border-radius:6px}
+    .timecode{font:600 14px/1.4 "Segoe UI",sans-serif;white-space:nowrap}.timecode span+span{color:var(--muted);font-weight:400}
+    #feedback,#routeError{color:#885024;font-size:14px;margin-top:10px}
+    @media(min-width:1650px){main{padding-top:30px}.heading{padding:23px 0 19px}}
+    @media(max-width:980px){.panels{grid-template-columns:1fr 1fr}.cameraPanel{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(160px,1fr);column-gap:20px}.cameraPanel .heading{grid-column:1/-1}.cameraPanel .camera{grid-row:2/4;margin-bottom:16px}.cameraPanel .row{align-self:end}.clock-info{align-self:end}}
+    @media(max-width:620px){.bar{min-height:76px}.identity{gap:7px}.mark{display:none}button{padding:7px 9px}.panels{grid-template-columns:minmax(0,1fr)}.cameraPanel{display:flex;grid-column:auto}.cameraPanel .camera{margin-bottom:0}.clock-info{align-self:stretch;min-height:70px}.cameraPanel .row{align-self:stretch}.legend{margin:10px 0}.transport{gap:9px}.timecode{font-size:12px}}
+  </style>
+</head>
+<body>
+<header><div class="bar"><div class="identity"><i class="mark" aria-hidden="true"></i><h1>固定路线导航</h1></div>
+  <div class="video-controls"><label for="videoSelect">输入视频</label><select id="videoSelect" aria-label="输入视频" disabled><option>当前视频</option></select>
+    <button id="reloadVideos" type="button" hidden>重试视频列表</button>
+    <button id="start" type="button" disabled>正在加载地图</button>
+    <a id="newWindow" href="/" target="_blank" rel="noopener">新开窗口</a></div></div></header>
+<main>
+  <div class="panels">
+    <section class="cameraPanel" aria-labelledby="cameraHeading">
+      <div class="heading"><h2 id="cameraHeading">实时视频</h2><span class="sub">RGB 摄像头</span></div>
+      <div class="viewport camera"><span id="cameraMessage" role="status">正在加载地图</span><video id="nativeCamera" muted playsinline preload="auto" aria-hidden="true" style="visibility:hidden"></video><canvas id="cameraImage" hidden aria-label="当前输入视频画面"></canvas>
+        <div id="hud" class="hud" hidden><i class="needle" id="hudArrow" hidden aria-hidden="true"></i><span id="hudText">等待定位</span></div>
+      </div>
+      <div class="clock-info"><span class="caption">当前画面</span><div class="clock"><span id="elapsed">—</span><small>秒</small></div></div>
+      <div class="row"><span class="caption">输入帧号</span><span class="number"><span id="frame">—</span><small id="frameTotal"></small></span></div>
+    </section>
+    <section aria-labelledby="mapHeading">
+      <div class="heading"><h2 id="mapHeading">导航路线</h2></div>
+      <div class="viewport mapbox"><canvas id="globalMap" width="680" height="535" aria-label="整条导航路线、实走轨迹和镜头朝向"></canvas></div>
+      <div class="legend"><span class="key"><i class="swatch route"></i><span id="planLegend">规划路线</span></span><span class="key"><i class="swatch trail"></i>实走轨迹</span><span class="key"><i class="tip"></i>镜头朝向</span></div>
+    </section>
+    <section id="guidance" aria-labelledby="actionHeading">
+      <div class="heading"><h2 id="actionHeading">导航方向</h2></div>
+      <div class="viewport localbox"><canvas id="localMap" width="640" height="416" aria-label="局部路线、镜头朝向和实走轨迹"></canvas>
+        <span id="localTag" class="localTag" hidden>最近 5 秒轨迹</span><span id="localMessage" class="localMessage">等待定位</span></div>
+      <div class="action"><i class="needle" id="actionArrow" hidden aria-hidden="true"></i><span id="turn">等待定位</span></div>
+      <div class="row"><span class="caption">相对起始镜头朝向</span><span class="number" id="initialAngle">—</span></div>
+    </section>
+  </div>
+  <div class="transport"><span class="caption">回放进度</span><div class="track"><i id="playFill"></i></div><div class="timecode"><span id="playClock">—</span><span id="playEnd"></span></div></div>
+  <p id="routeError" hidden></p><p id="feedback" role="alert"></p>
+</main>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const canvas = $('#globalMap'), ctx = canvas.getContext('2d');
+const local = $('#localMap'), lc = local.getContext('2d');
+const layer = document.createElement('canvas'), trace = layer.getContext('2d');
+const bg = new Image(), camera = $('#cameraImage'), button = $('#start');
+const cameraPixels=camera.getContext('2d',{alpha:false});
+const movie=$('#nativeCamera');
+let mediaPrep=null,mediaInfo=null,mediaRun=null,pendingPose=null;
+const teal='#087d75', orange='#ac6829';
+let meta, stream=null, runId=null, generation=0, pose=null, previous=null, guide=null;
+let paintQueued=false, lastPoseEvent=0, previewTask=null;
+let lastEmittedPose=null, lastFrame=null;
+let hasFix=false, mapPath=null, mapPoints=[], view, recent=[], hasBackground=false;
+const pageParams=new URLSearchParams(location.search), initialClip=pageParams.get('clip');
+const picker=$('#videoSelect'), reloadVideos=$('#reloadVideos');
+let activeClip=initialClip, selectionVersion=0, catalogReady=false, trackerReady=false;
+let startQueued=pageParams.get('play')==='1';
+function mapPixel(xy) { return [meta.px0[0]+xy[0]*meta.scale,meta.px0[1]-xy[1]*meta.scale]; }
+function displayedTurn(g) {
+  if (g?.state !== 'guiding') return null;
+  if (Number.isFinite(g.display_turn_deg)) return g.display_turn_deg;
+  if (!Number.isFinite(g.turn_deg)) return null;
+  return g.instruction === 'straight' ? 0 : g.turn_deg;
+}
+function words(g,deg) {
+  const n=Math.abs(deg), side=deg<0?'左':'右';
+  if(g.guidance_kind==='bend')return g.instruction==='turn_around'?'前方掉头':'前方'+side+'转';
+  if(g.guidance_kind==='reorient')return g.instruction==='turn_around'?'请转身，面向路线':'向'+side+'转回路线方向';
+  if(deg===0)return '继续向前';
+  if(n<66)return '路线在'+side+'前方';
+  if(n<113)return '路线在'+side+'边';
+  if(n<160)return '路线在'+side+'后方';
+  return '路线在后方';
+}
+function showGuide(g, fallback='等待定位', state='idle') {
+  guide=g || null;
+  const turn=displayedTurn(g);
+  const msg=turn!==null?words(g,turn):({lost:hasFix?'等待重新定位':'等待首次定位',heading_only:'仅有朝向，等待定位',no_heading:'镜头接近竖直',uncertain:'正在确认所在路段',off_route:'已偏离固定路线',route_conflict:'前方通行待确认',near_goal:'接近终点 E',arrived:'已到终点 E'})[g?.state] || fallback;
+  $('#guidance').dataset.state=g?.state || state;
+  for(const e of [$('#hudArrow'),$('#actionArrow')]){
+    if(turn===null){
+      e.hidden=true;delete e.dataset.angle;delete e.dataset.symbol;e.style.transform='';
+    }else{
+      const bend=g.guidance_kind==='bend';
+      const uturn=g.instruction==='turn_around';
+      if(uturn)e.dataset.symbol=turn<0?'uturn-left':'uturn';
+      else e.dataset.symbol=bend?'bend-'+g.instruction:'direction';
+      e.dataset.angle=String(turn);
+      e.style.transform=bend||uturn?'':'rotate('+turn+'deg)';
+      e.hidden=false;
+    }
+  }
+  $('#turn').textContent=msg;$('#hudText').textContent=msg;
+  $('#hud').hidden=!meta?.fixed_path || (state==='idle' && !g);
+  const delta=g?.initial_delta_deg;
+  $('#initialAngle').textContent=Number.isFinite(delta)?(Math.abs(delta)<.5?'0°':(delta<0?'向左 ':'向右 ')+Math.round(Math.abs(delta))+'°'):'—';
+  $('#localMessage').textContent=msg;
+}
+function setNavigationRunning(running){
+  button.disabled=running;
+  picker.disabled=running || !catalogReady || !trackerReady;
+  button.textContent=running?'导航中':'开始导航';
+  button.removeAttribute('title');
+}
+function project(value,direction=false) {
+  const p=direction?value:value.map((v,i)=>v-meta.origin[i]);
+  const xy=meta.basis.map(b=>b.reduce((s,n,i)=>s+n*p[i],0));
+  if(!direction)return mapPixel(xy);
+  const k=Math.hypot(...xy);return k>=Math.sin(Math.PI/18)?[xy[0]/k,-xy[1]/k]:null;
+}
+function polyline(points){
+  const path=new Path2D();
+  points.forEach((p,i)=>{if(i)path.lineTo(...p);else path.moveTo(...p);});
+  return path;
+}
+function drawRoute(c,width){
+  if(!mapPath)return;
+  c.lineCap='round';c.lineJoin='round';c.strokeStyle='#fcfaf3';c.lineWidth=width+2;c.stroke(mapPath);
+  c.strokeStyle=orange;c.lineWidth=width;c.stroke(mapPath);
+}
+function resetTrail(){
+  hasFix=false;recent=[];previous=null;pose=null;lastEmittedPose=null;lastFrame=null;
+  trace.clearRect(0,0,layer.width,layer.height);
+  drawRoute(trace,3.8);
+  for(const i of meta.conflict_indices || []){const [x,y]=mapPoints[i];dot(trace,x,y,4,'#a94427');}
+  trace.strokeStyle=teal;trace.lineWidth=2.5;trace.lineCap='round';
+  showGuide(null,meta.fixed_path?'等待定位':'未加载固定路线');
+  paint();
+}
+function pointer(c,x,y,angle,length,color,shaft=4,head=13){
+  c.save();c.translate(x,y);c.rotate(angle);
+  c.strokeStyle=color;c.fillStyle=color;c.lineWidth=shaft;c.lineCap='round';
+  c.beginPath();c.moveTo(0,0);c.lineTo(0,-length+head*.65);c.stroke();
+  c.beginPath();c.moveTo(0,-length);c.lineTo(head*.49,-length+head);c.lineTo(-head*.49,-length+head);c.closePath();c.fill();c.restore();
+}
+function dot(c,x,y,r,fill,edge='#fff',width=2){
+  c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=fill;c.fill();c.strokeStyle=edge;c.lineWidth=width;c.stroke();
+}
+function endpoint(c,p,txt){
+  const [x,y]=p;dot(c,x,y,4.5,orange);
+  c.font='600 16px "Segoe UI",sans-serif';c.textAlign='center';c.textBaseline='middle';
+  const cx=x+16,cy=y+(txt==='S'?10:12);
+  c.fillStyle='#fffdf6';c.strokeStyle=orange;c.lineWidth=1;
+  c.beginPath();c.roundRect(cx-11,cy-10,22,21,5);c.fill();c.stroke();
+  c.fillStyle='#814b16';c.fillText(txt,cx,cy);
+}
+function worldView(){
+  const w=canvas.width,h=canvas.height;
+  ctx.clearRect(0,0,w,h);ctx.save();
+  ctx.fillStyle='#eef2eb';ctx.fillRect(0,0,w,h);
+  ctx.translate(w/2,h/2);ctx.scale(view.s,view.s);ctx.translate(-view.x,-view.y);
+  if(hasBackground)ctx.drawImage(bg,0,0,layer.width,layer.height);
+  ctx.drawImage(layer,0,0);ctx.restore();
+  const screen=p=>[(p[0]-view.x)*view.s+w/2,(p[1]-view.y)*view.s+h/2];
+  if(mapPoints.length){endpoint(ctx,screen(mapPoints[0]),'S');endpoint(ctx,screen(mapPoints.at(-1)),'E');}
+  if(!pose)return;
+  const [x,y]=screen(pose.p);
+  if(pose.f){
+    const angle=Math.atan2(pose.f[0],-pose.f[1]);
+    pointer(ctx,x,y,angle,28,'#fff',7,14);
+    pointer(ctx,x,y,angle,27,teal,4,11);
+  }
+  dot(ctx,x,y,6.7,teal);
+}
+function localView(){
+  const w=local.width,h=local.height;
+  lc.fillStyle='#edf1eb';lc.fillRect(0,0,w,h);
+  const show=pose?.f && meta.fixed_path && guide;
+  $('#localMessage').hidden=!!show;$('#localTag').hidden=!show;
+  if(!show)return;
+  const [px,py]=pose.p, yaw=Math.atan2(pose.f[0],-pose.f[1]);
+  const cx=w*.5,cy=h*.51,zoom=w/(meta.size*.22);
+  lc.save();lc.translate(cx,cy);lc.scale(zoom,zoom);lc.rotate(-yaw);lc.translate(-px,-py);
+  if(hasBackground){lc.imageSmoothingEnabled=false;lc.drawImage(bg,0,0,meta.size,meta.size);}
+  lc.save();lc.globalAlpha=.65;drawRoute(lc,2.5/zoom);lc.restore();
+  lc.lineWidth=3.5/zoom;lc.strokeStyle=teal;lc.beginPath();
+  let preceding=null;
+  for(const entry of recent){if(entry.link && preceding)lc.lineTo(...entry.p);else lc.moveTo(...entry.p);preceding=entry;}
+  lc.stroke();lc.restore();
+  pointer(lc,cx,cy,0,54,'white',8,17);pointer(lc,cx,cy,0,52,teal,4,12);
+  dot(lc,cx,cy,7,teal);
+}
+function paint(){
+  if(paintQueued || !view)return;
+  paintQueued=true;requestAnimationFrame(()=>{paintQueued=false;worldView();localView();});
+}
+function resetCamera(){
+  previewTask?.abort();previewTask=null;runId=null;
+  if(mediaRun){mediaRun.stop();mediaRun=null;}
+  pendingPose=null;
+  movie.style.visibility='hidden';
+  camera.hidden=true;
+  delete camera.dataset.frame;delete camera.dataset.time;delete camera.dataset.mode;camera.dataset.presented='0';
+  $('#cameraMessage').textContent='等待视频输入';$('#cameraMessage').hidden=false;
+}
+function drawCameraRgb(bitmap,frame,time){
+  const w=bitmap.videoWidth||bitmap.width,h=bitmap.videoHeight||bitmap.height;
+  if(bitmap!==movie){
+    if(camera.width!==w)camera.width=w;
+    if(camera.height!==h)camera.height=h;
+    cameraPixels.drawImage(bitmap,0,0);
+  }
+  camera.hidden=false;$('#cameraMessage').hidden=true;
+  camera.dataset.frame=String(frame);camera.dataset.time=String(time);
+  camera.dataset.presented=String(Number(camera.dataset.presented||0)+1);
+  $('#elapsed').textContent=time.toFixed(2);$('#frame').textContent=String(frame);
+  $('#playClock').textContent=clockLabel(time);
+  if(meta.video_duration_s>0 && $('#guidance').dataset.state!=='eof')
+    $('#playFill').style.width=Math.min(100,100*time/meta.video_duration_s)+'%';
+  camera.dispatchEvent(new CustomEvent('camerapresent',{detail:{frame,time}}));
+  if(bitmap===movie && pendingPose && pendingPose.time<=time+.06){
+    const row=pendingPose;pendingPose=null;
+    syncPose(row);
+  }
+}
+// Return the source frame at a media time, including variable-rate recordings.
+function frameAt(ticks,seconds){
+  let lo=0,hi=ticks.length;
+  const value=Math.round(seconds*90000);
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2);
+    if(ticks[mid]<=value)lo=mid+1;else hi=mid;
+  }
+  return Math.max(0,lo-1);
+}
+async function prepareCamera(clip){
+  if(!meta?.native_preview || !movie.requestVideoFrameCallback ||
+     !movie.canPlayType('video/mp4; codecs="avc1.42E01E"'))return;
+  mediaPrep?.abort();
+  const job=new AbortController();mediaPrep=job;mediaInfo=null;
+  const timeout=setTimeout(()=>job.abort(),45000);
+  try{
+    const res=await fetch(clipUrl('/media-info',clip),{signal:job.signal});
+    if(!res.ok)throw Error('camera preview unavailable');
+    const info=await res.json();
+    if(!info.ticks?.length || job.signal.aborted)return;
+    await new Promise((resolve,reject)=>{
+      const failed=()=>reject(Error('video preload failed'));
+      const options={once:true,signal:job.signal};
+      movie.addEventListener('loadeddata',resolve,options);
+      movie.addEventListener('error',failed,options);
+      job.signal.addEventListener('abort',failed,{once:true});
+      movie.src=clipUrl('/media',clip);
+      movie.load();
+    });
+    if(!job.signal.aborted)mediaInfo={clip,ticks:info.ticks,limit:info.limit};
+  }catch{/* This browser or file can use the live JPEG path. */}
+  finally{clearTimeout(timeout);job.abort();}
+}
+function startCamera(run,zeroMs,controller){
+  const jpeg=()=>{
+    if(controller.signal.aborted)return;
+    if(mediaRun){mediaRun.stop();mediaRun=null;}
+    movie.style.visibility='hidden';
+    camera.dataset.mode='jpeg';
+    streamCamera(run,controller).catch(()=>{
+      if(controller.signal.aborted)return;
+      $('#cameraMessage').textContent='视频预览中断';$('#cameraMessage').hidden=false;camera.hidden=true;
+    });
+  };
+  if(!mediaInfo || mediaInfo.clip!==activeClip){jpeg();return;}
+  const {ticks,limit}=mediaInfo;
+  const startOnClock=performance.now()+(Number.isFinite(zeroMs)?zeroMs-Date.now():0);
+  const last=limit>0?frameAt(ticks,limit):ticks.length-1;
+  const endTime=ticks[last]/90000;
+  let drawn=-1,callback=null,startTimer=null,seekTimer=null,eofTimer=null,done=false;
+  let resolveEnd;
+  const completed=new Promise(resolve=>{resolveEnd=resolve;});
+  const alive=()=>!done && !controller.signal.aborted;
+  function stop(){
+    if(done)return;
+    done=true;movie.pause();
+    movie.removeEventListener('error',jpeg);
+    movie.removeEventListener('ended',seekLast);
+    movie.removeEventListener('seeked',drawLast);
+    if(callback!==null)movie.cancelVideoFrameCallback(callback);
+    clearTimeout(startTimer);clearTimeout(seekTimer);clearTimeout(eofTimer);resolveEnd();
+  }
+  function draw(index){
+    if(index<=drawn || movie.readyState<2)return;
+    drawn=index;drawCameraRgb(movie,index,ticks[index]/90000);
+  }
+  function drawLast(){if(alive()){draw(last);stop();}}
+  function seekLast(){
+    if(!alive())return;
+    movie.pause();
+    if(drawn===last){stop();return;}
+    // Seek inside the last permitted frame even if the compositor skipped it.
+    movie.addEventListener('seeked',drawLast,{once:true});
+    const next=ticks[last+1]/90000 || movie.duration;
+    movie.currentTime=endTime+Math.min(.001,Math.max(0,(next-endTime)/2));
+    clearTimeout(seekTimer);seekTimer=setTimeout(stop,1200);
+  }
+  function present(_,frame){
+    if(!alive())return;
+    const index=frameAt(ticks,frame.mediaTime);
+    if(index>last){seekLast();return;}
+    draw(index);
+    if(index===last){stop();return;}
+    callback=movie.requestVideoFrameCallback(present);
+  }
+  mediaRun={stop,finish(){if(alive())eofTimer=setTimeout(seekLast,250);return completed;}};
+  camera.dataset.mode='native';
+  movie.addEventListener('error',jpeg,{once:true});
+  movie.addEventListener('ended',seekLast,{once:true});
+  startTimer=setTimeout(()=>{
+    if(!alive())return;
+    // The position engine releases its first source frame on this same clock.
+    movie.style.visibility='visible';
+    const late=(performance.now()-startOnClock)/1000;
+    if(late>.15)movie.currentTime=Math.min(endTime,late);
+    else if(movie.currentTime<.002 && !movie.seeking)draw(0);
+    callback=movie.requestVideoFrameCallback(present);
+    movie.play().catch(jpeg);
+  },Math.max(0,startOnClock-performance.now()));
+}
+async function streamCamera(id,controller){
+  let pending=null, drawing=false, newest=Number(camera.dataset.frame??-1);
+  async function drawLatest(){
+    if(drawing)return;
+    drawing=true;
+    try{
+      while(pending && !controller.signal.aborted){
+        const next=pending;pending=null;
+        const bitmap=await createImageBitmap(next.jpeg);
+        try{
+          await new Promise(requestAnimationFrame);
+          if(!controller.signal.aborted)drawCameraRgb(bitmap,next.frame,next.time);
+        }finally{bitmap.close();}
+      }
+    }catch(error){
+      if(!controller.signal.aborted)console.error('RGB preview',error);
+    }finally{drawing=false;}
+  }
+  const resp=await fetch('/camera/'+id,{signal:controller.signal,cache:'no-store'});
+  if(!resp.ok)throw Error('RGB '+resp.status);
+  const reader=resp.body.getReader();
+  let buffer=new Uint8Array();
+  try{
+    while(!controller.signal.aborted){
+      const {done,value}=await reader.read();
+      if(done)break;
+      if(buffer.length){
+        const joined=new Uint8Array(buffer.length+value.length);
+        joined.set(buffer);joined.set(value,buffer.length);buffer=joined;
+      }else buffer=value;
+      while(buffer.length>=16){
+        const hdr=new DataView(buffer.buffer,buffer.byteOffset,16);
+        const size=hdr.getUint32(0),frame=hdr.getUint32(4),time=hdr.getFloat64(8);
+        if(size>4*1024*1024)throw Error('无效的 RGB 画面长度');
+        if(buffer.length<16+size)break;
+        if(frame>newest){
+          newest=frame;
+          pending={frame,time,jpeg:new Blob([buffer.subarray(16,16+size)],{type:'image/jpeg'})};
+          drawLatest();
+        }
+        buffer=buffer.subarray(16+size);
+      }
+    }
+  }finally{reader.releaseLock();}
+}
+function clockLabel(t){
+  const min=Math.floor(t/60),sec=(t-60*min).toFixed(2).padStart(5,'0');
+  return min.toString().padStart(2,'0')+':'+sec;
+}
+function syncPose(row){
+  if(mediaRun && camera.dataset.mode==='native'){
+    const shown=camera.dataset.time;
+    if(shown===undefined || row.time>Number(shown)+.06){
+      pendingPose=row;return;
+    }
+    if(row.time<Number(shown)-.45){
+      if(pose || guide?.instruction){
+        previous=null;pose=null;lastEmittedPose=null;showGuide(null,'等待位置更新','stale');paint();
+      }
+      return;
+    }
+  }
+  showPose(row);
+}
+function showPose(r){
+  const t=Number(r.time), frame=Number(r.frame), valid=Boolean(Number(r.valid));
+  lastPoseEvent=performance.now();lastFrame=frame;hasFix=hasFix||valid;
+  showGuide(r.guide,meta.fixed_path?'等待定位':'未加载固定路线');
+  if(valid){
+    const p=project([r.cx,r.cy,r.cz].map(Number)), f=project([r.fx,r.fy,r.fz].map(Number),true);
+    const link=previous!==null && previous.frame+1===frame && t>previous.t && t-previous.t<=.24;
+    if(link){trace.beginPath();trace.moveTo(...previous.p);trace.lineTo(...p);trace.stroke();}
+    recent.push({p,t,link});previous={p,t,frame};pose={p,f};
+  }else{previous=null;pose=null;}
+  while(recent.length && recent[0].t<t-5)recent.shift();
+  lastEmittedPose=pose;paint();
+}
+function finish(session,ok,message='',frame=lastFrame){
+  if(stream!==session)return;
+  session.close();stream=null;setNavigationRunning(false);
+  $('#feedback').textContent=message;
+  pose=ok?lastEmittedPose:null;previous=null;
+  showGuide(null,ok?'回放结束':'引导中断',ok?'eof':'error');
+  if(ok && meta.video_duration_s>0)$('#playFill').style.width='100%';
+  paint();
+  if(!ok){previewTask?.abort();mediaRun?.stop();}
+}
+function clipUrl(endpoint,clip=activeClip){
+  return clip===null?endpoint:endpoint+'?clip='+encodeURIComponent(clip);
+}
+function resetPlayback(){
+  resetCamera();resetTrail();
+  $('#feedback').textContent='';$('#elapsed').textContent=$('#frame').textContent=$('#playClock').textContent='—';$('#playFill').style.width='0%';
+}
+function showTimeline(frames,duration){
+  $('#newWindow').href=clipUrl('/');
+  meta.video_frames=frames;meta.video_duration_s=duration;
+  $('#frameTotal').textContent=frames>0?' / '+String(frames-1):'';
+  $('#playEnd').textContent=duration>0?'  /  '+clockLabel(duration):'';
+}
+async function loadVideos(){
+  reloadVideos.hidden=true;
+  try{
+    const response=await fetch(clipUrl('/videos',initialClip));
+    if(!response.ok)throw Error('无法读取视频列表');
+    const catalog=await response.json();
+    const options=catalog.videos.map(video=>{
+      const option=document.createElement('option');
+      option.value=video.id;option.textContent=video.name;return option;
+    });
+    picker.replaceChildren(...options);picker.value=catalog.selected;catalogReady=true;
+    picker.disabled=!trackerReady || !!stream;
+  }catch{
+    reloadVideos.hidden=false;
+  }
+}
+async function chooseVideo(){
+  if(stream || !trackerReady)return;
+  const version=++selectionVersion, params=new URLSearchParams({id:picker.value});
+  if(initialClip!==null)params.set('clip',initialClip);
+  startQueued=false;resetPlayback();showTimeline(0,0);
+  button.disabled=true;button.onclick=null;button.textContent='读取视频中';
+  $('#cameraMessage').textContent='正在读取所选视频';
+  try{
+    const response=await fetch('/video?'+params);
+    if(!response.ok){
+      const error=await response.json();
+      throw Error(error.message||'无法读取所选视频。');
+    }
+    const video=await response.json();
+    if(version!==selectionVersion)return;
+    if(!video.clip)throw Error('未收到所选视频的标识。');
+    activeClip=video.clip;showTimeline(video.video_frames,video.video_duration_s);
+    $('#cameraMessage').textContent='正在准备视频画面';
+    await prepareCamera(activeClip);
+    if(version!==selectionVersion)return;
+    $('#cameraMessage').textContent='等待视频输入';button.onclick=start;setNavigationRunning(false);
+  }catch(error){
+    if(version!==selectionVersion)return;
+    $('#cameraMessage').textContent='无法读取所选视频';$('#feedback').textContent=error.message;
+    button.textContent='重试';button.disabled=false;button.onclick=chooseVideo;
+  }
+}
+picker.onchange=chooseVideo;reloadVideos.onclick=loadVideos;
+function start(){
+  if(stream || !meta)return;
+  generation++;startQueued=false;resetPlayback();
+  setNavigationRunning(true);
+  $('#cameraMessage').textContent='正在准备本窗口的定位器';
+  let eventUrl=clipUrl('/events');
+  if(mediaInfo && mediaInfo.clip===activeClip){
+    movie.currentTime=0;
+    eventUrl+=(eventUrl.includes('?')?'&':'?')+'native=1';
+  }
+  const session=new EventSource(eventUrl);stream=session;
+  session.onmessage=(event)=>{
+    if(session!==stream)return;
+    let r;try{r=JSON.parse(event.data);}catch{finish(session,false,'收到无效的定位数据。');return;}
+    if(r.event==='queued'){
+      button.textContent='等待导航';
+      $('#cameraMessage').textContent='上一段视频结束后自动开始';
+    }
+    if(r.event==='start'){
+      setNavigationRunning(true);$('#cameraMessage').textContent='正在读取视频首帧';
+      runId=r.run_id;
+      const controller=new AbortController();previewTask=controller;
+      startCamera(runId,r.source_zero_ms,controller);
+    }
+    if(r.event==='pose')syncPose(r);
+    if(r.event==='eof'){
+      session.close();
+      const end=()=>finish(session,true,'',Number.isInteger(r.last_frame)?r.last_frame:lastFrame);
+      if(mediaRun)mediaRun.finish().then(end);else end();
+    }
+    if(r.event==='error')finish(session,false,r.message||'定位程序返回错误。');
+  };
+  session.onerror=()=>finish(session,false,'与本机定位程序的连接已结束。');
+}
+function showPreparation(phase){
+  $('#cameraMessage').textContent=phase+(startQueued?'，完成后自动开始':'');
+  button.textContent=startQueued?'准备中':'开始导航';
+  button.disabled=startQueued;
+  button.onclick=()=>{startQueued=true;showPreparation(phase);};
+}
+function showStartupError(message,retry){
+  $('#cameraMessage').textContent='导航启动失败';
+  $('#feedback').textContent=message;
+  button.textContent='重试';button.disabled=false;
+  button.onclick=()=>{startQueued=true;retry();};
+}
+async function prepareTracker(retry=false){
+  showPreparation('正在加载定位器');
+  $('#feedback').textContent='';
+  const preparing=prepareCamera(activeClip);
+  try{
+    const ready=await fetch(retry?'/ready?retry=1':'/ready');
+    if(!ready.ok){
+      const failure=await ready.json();
+      throw new Error(failure.message||'定位器未能加载。');
+    }
+  }catch(error){
+    showStartupError(error.message||'无法连接定位器。',()=>prepareTracker(true));return;
+  }
+  if(meta?.native_preview)showPreparation('正在准备视频画面');
+  await preparing;
+  $('#cameraMessage').textContent='等待视频输入';
+  trackerReady=true;button.onclick=start;setNavigationRunning(false);document.body.dataset.ready='true';
+  if(startQueued)start();
+}
+async function init(){
+  showPreparation('正在加载地图');
+  $('#feedback').textContent='';
+  try{
+    const response=await fetch(clipUrl('/map.json'));
+    if(!response.ok)throw new Error('无法读取地图配置。');
+    meta=await response.json();
+    const image=meta.fixed_path?meta.plan_image:'/map.png';
+    // Image decoding can be suspended in background tabs. The tracker only needs the map coordinates.
+    const imageWidth=image && new Promise(resolve=>{
+      bg.onload=()=>{hasBackground=true;paint();resolve(bg.naturalWidth);};
+      bg.onerror=()=>resolve(0);
+      bg.src=image;
+    });
+    const size=meta.size || await imageWidth;
+    if(!(size>0))throw new Error('无法确定地图尺寸。');
+    meta.size=size;layer.width=layer.height=size;
+    if(meta.fixed_path){
+      mapPoints=meta.fixed_path.map(mapPixel);mapPath=polyline(mapPoints);
+      if(meta.route_mode==='demonstration'){
+        $('#planLegend').textContent='建图时走过的路线';
+      }
+      const xs=mapPoints.map(p=>p[0]),ys=mapPoints.map(p=>p[1]);
+      const loX=Math.min(...xs),hiX=Math.max(...xs),loY=Math.min(...ys),hiY=Math.max(...ys);
+      view={x:(loX+hiX)/2,y:(loY+hiY)/2,s:Math.min((canvas.width-90)/Math.max(hiX-loX,1),(canvas.height-78)/Math.max(hiY-loY,1))};
+    }else{
+      view={x:layer.width/2,y:layer.height/2,s:Math.min(canvas.width/layer.width,canvas.height/layer.height)};
+      $('#planLegend').textContent='建图轨迹';
+      if(meta.guidance_error){$('#routeError').textContent=meta.guidance_error;$('#routeError').hidden=false;}
+    }
+    showTimeline(meta.video_frames,meta.video_duration_s);
+    resetTrail();
+  }catch(error){
+    meta=null;showStartupError(error.message||'无法加载地图。',init);return;
+  }
+  await prepareTracker();
+}
+setInterval(()=>{
+  if(stream && pose && performance.now()-lastPoseEvent>450){
+    previous=null;pose=null;lastEmittedPose=null;showGuide(null,'等待位置更新','stale');paint();
+  }
+},125);
+window.addEventListener('pagehide',()=>{generation++;stream?.close();previewTask?.abort();});
+init();
+loadVideos();
+</script></body></html>
