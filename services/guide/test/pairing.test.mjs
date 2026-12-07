@@ -14,6 +14,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 const run = promisify(execFile);
 const runtime = process.env.YUNHAI_GUIDE_RUNTIME || join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'yunhai-3d/guide');
 const ws = createRequire(join(runtime, 'package.json'))('ws');
+const testIvas = process.env.YUNHAI_TEST_IVAS === '1';
 async function listen(server) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -35,7 +36,23 @@ test('pair a browser over trusted HTTPS and transfer a guide frame', { timeout: 
   const worker = createServer();
   const arPort = await listen(worker);
   const echo = new ws.WebSocketServer({ server: worker });
-  echo.on('connection', peer => peer.on('message', packet => peer.send(packet)));
+  const workerPaths = [];
+  const receivedMicrophone = [];
+  const downlink = Buffer.from([0x80, 96, 0, 5, 0, 0, 0, 0, 1, 2, 3, 4, 5]);
+  echo.on('connection', (peer, request) => {
+    workerPaths.push(request.url);
+    if (request.url.startsWith('/yunhai-audio/v1?')) {
+      peer.send(JSON.stringify({ type: 'yunhai.audio.ready', codec: 'IVAS', mode: 'ISM', pt: 96, clock: 16000, ptime: 20 }));
+      peer.on('message', (packet, binary) => {
+        if (binary) {
+          receivedMicrophone.push(packet);
+          peer.send(downlink);
+        }
+      });
+      return;
+    }
+    peer.on('message', packet => peer.send(packet));
+  });
   const children = [];
   const peers = [];
   t.after(async () => {
@@ -71,6 +88,7 @@ test('pair a browser over trusted HTTPS and transfer a guide frame', { timeout: 
     QWEN_AUDIO_PORT: String(port), QWEN_AUDIO_MEDIA_PORT: String(media), YUNHAI_AR_WORKER_PORT: String(arPort),
     YUNHAI_PUBLIC_ORIGIN: origin, YUNHAI_BIND: '127.0.0.1', YUNHAI_TLS_KEY: key, YUNHAI_TLS_CERT: cert,
   });
+  if (testIvas) env.YUNHAI_IVAS_LIBRARY = 'enabled-for-transport-test';
   function start(file) {
     const child = spawn(process.execPath, [join(runtime, 'src', file)], { env, stdio: ['ignore','ignore','pipe'] });
     let error = '';
@@ -105,12 +123,40 @@ test('pair a browser over trusted HTTPS and transfer a guide frame', { timeout: 
   const login = await get('/api/access/session', { body: JSON.stringify({ token: decodeURIComponent(link.hash.slice(3)) }) });
   assert.equal(login.code, 204);
   const cookie = login.headers['set-cookie'].map(value => value.split(';')[0]).join('; ');
-  assert.match((await get('/', { cookie })).data, /yunhai-ar\.js/);
+  const html = (await get('/', { cookie })).data;
+  assert.match(html, /yunhai-ar\.js/);
   assert.equal((await get('/yunhai-ar.js', { cookie })).code, 200);
+  assert.equal((await get('/yunhai-ivas-audio.js', { cookie })).code, 200);
   const peer = new ws.WebSocket(origin.replace('https:', 'wss:') + '/yunhai-ar/v1', { ca, origin, lookup, headers: { cookie } });
   peers.push(peer);
   assert.equal(JSON.parse((await once(peer, 'message'))[0]).state, 'ready');
   const received = once(peer, 'message');
   peer.send(Buffer.from([12, 34, 56]));
   assert.deepEqual((await received)[0], Buffer.from([12, 34, 56]));
+  const videoPath = '/yunhai-ar/v1?audioSession=0123456789abcdef0123456789abcdef';
+  const spatial = new ws.WebSocket(origin.replace('https:', 'wss:') + videoPath,
+    { ca, origin, lookup, headers: { cookie } });
+  peers.push(spatial);
+  assert.equal(JSON.parse((await once(spatial, 'message'))[0]).state, 'ready');
+  assert.deepEqual(workerPaths, ['/yunhai-ar/v1', videoPath]);
+
+  if (testIvas) {
+    assert.match(html, /data-yunhai-ivas/);
+    const audioPath = '/api/realtime?audioMode=ISM&audioSession=0123456789abcdef0123456789abcdef';
+    const audio = new ws.WebSocket(origin.replace('https:', 'wss:') + audioPath,
+      { ca, origin, lookup, headers: { cookie } });
+    peers.push(audio);
+    assert.equal(JSON.parse((await once(audio, 'message'))[0]).type, 'yunhai.audio.ready');
+    assert.equal(workerPaths.at(-1), '/yunhai-audio/v1?audioSession=0123456789abcdef0123456789abcdef');
+    const sample = Buffer.from([0x80, 96, 0, 7, 0, 0, 0, 0, 4, 3, 2, 1, 9]);
+    const reply = once(audio, 'message');
+    audio.send(sample);
+    const [packet, binary] = await reply;
+    assert.equal(binary, true);
+    assert.deepEqual(packet, downlink);
+    assert.deepEqual(receivedMicrophone, [sample]);
+    const closed = once(audio, 'close');
+    audio.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: 'AAAA' }));
+    assert.equal((await closed)[0], 1008);
+  }
 });

@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { loadConfig } from './config.mjs';
 import { startGateway } from './gateway.mjs';
 import { patchFrontendVisualContext } from './frontend-visual-context-patch.mjs';
+import { installIvasTransport } from './ivas-transport.mjs';
 import { arSocketPath, createArRelay, installArFrontend, startArPreview } from './yunhai-ar-web.mjs';
 
 const arPort = Number(process.env.YUNHAI_AR_WORKER_PORT || 0);
@@ -11,8 +12,10 @@ if (process.argv.includes('--preview')) {
   console.log('Preview ready on', server.address());
 } else {
   const relay = arPort ? createArRelay(arPort) : null;
+  const enableIvas = Boolean(arPort && process.env.YUNHAI_IVAS_LIBRARY);
+  await installIvasTransport(enableIvas ? arPort : 0);
   await patchFrontendVisualContext();
-  await installArFrontend({ enableGuide: Boolean(relay) });
+  await installArFrontend({ enableGuide: Boolean(relay), enableIvas });
   const app = await startGateway(loadConfig());
   if (relay) {
     const upstream = app.server.listeners('upgrade');
