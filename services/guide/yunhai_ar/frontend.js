@@ -1,3 +1,5 @@
+import { resumeSpatialOutput, spatialVideoSession } from '/yunhai-ivas-audio.js';
+
 const assistantName = 'YunHAI 3D';
 const mobileLayout = '(max-width: 680px)';
 const mobileFraming = matchMedia(mobileLayout);
@@ -194,7 +196,7 @@ function stop(removePanel = true) {
     cancelAnimationFrame(current.raf);
     current.socket.close();
     stopSound(current);
-    current.audioContext.close().catch(() => {});
+    current.audioContext?.close().catch(() => {});
   }
   if (removePanel) panel.remove();
   button.setAttribute('aria-pressed', 'false');
@@ -270,20 +272,22 @@ function cameraFrame(current, now) {
 async function toggle() {
   if (session) { stop(); return; }
   if (document.documentElement.hasAttribute('data-yunhai-voice-only')) return;
-  const audioContext = new AudioContext();
-  const audioReady = audioContext.resume().then(() => true, () => false);
+  const audioSession = spatialVideoSession();
+  const audioContext = audioSession ? null : new AudioContext();
+  const audioReady = (audioSession ? resumeSpatialOutput() : audioContext.resume()).then(() => true, () => false);
   const cameraButton = document.querySelector('.video-toggle:not(.yunhai-toggle):not(.yunhai-preview-toggle)') ?? previewToggle;
   if (!getVideo() && cameraButton) cameraButton.click();
   if (!getCamera()) {
     await new Promise(resolve => requestAnimationFrame(resolve));
   }
   if (!getCamera() || session) {
-    audioContext.close().catch(() => {});
+    audioContext?.close().catch(() => {});
     return;
   }
   outputContext.clearRect(0, 0, output.width, output.height);
   const url = new URL('/yunhai-ar/v1', location.href);
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  if (audioSession) url.searchParams.set('audioSession', audioSession);
   const socket = new WebSocket(url);
   socket.binaryType = 'arraybuffer';
   const current = { socket, audioContext, sentAt: -Infinity, ready: false, busy: false, reply: activeReply, replyTiming: true };
@@ -309,6 +313,7 @@ async function toggle() {
       const metadata = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, length)));
       const payload = data.slice(4 + length);
       if (metadata.kind === 'audio') {
+        if (!audioContext) throw new Error('Unexpected audio on the spatial video connection');
         current.replyTiming = metadata.reply_timing === true;
         audioContext.decodeAudioData(payload).then(buffer => { current.audioBuffer = buffer; })
           .catch(() => { current.audioError = true; });
@@ -321,7 +326,7 @@ async function toggle() {
           output.height = image.height;
         }
         outputContext.drawImage(image, 0, 0);
-        syncSound(current, metadata.playback, metadata.timestamp_s);
+        if (audioContext) syncSound(current, metadata.playback, metadata.timestamp_s);
         const phase = metadata.playback?.phase;
         const statusText = phase === 'speaking' ? '正在配合语音' : phase === 'holding' ? '停在当前动作'
           : (labels[metadata.state] ?? '正在接收合成视频');

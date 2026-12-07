@@ -9,14 +9,17 @@ import math
 import struct
 from pathlib import Path
 from time import perf_counter
+from urllib.parse import parse_qs, urlsplit
 
 import cv2
 import numpy as np
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
+from audio_session import AUDIO_PATH, decode_opening_audio, serve_audio, session_key
 from ground import GroundSegmenter
 from playback import guide_playback
+from spatial_audio import AvatarPose, IvasCodec
 from stability import CameraMotion, SceneViews
 from tracker import (
     TRACK_HEIGHT, TRACK_WIDTH, OrbTracker, camera_matrix, estimate_camera_up, estimate_first_view_anchor,
@@ -26,7 +29,6 @@ from tracker import (
 
 
 ROUTE = "/yunhai-ar/v1"
-PREVIEW_ROUTE = ROUTE + "?debug_bbox=1"
 LOG = logging.getLogger("yunhai-ar")
 REPLY_TIMING = struct.Struct("<dd")
 
@@ -37,13 +39,14 @@ def media_packet(metadata, payload):
 
 
 class Stream:
-    def __init__(self, tracker, renderer, intrinsic, camera_height, ground_segmenter, *, show_box=False):
+    def __init__(self, tracker, renderer, intrinsic, camera_height, ground_segmenter, *, show_box=False, spatial=None):
         self.tracker = tracker
         self.renderer = renderer
         self.intrinsic = intrinsic
         self.camera_height = camera_height
         self.ground_segmenter = ground_segmenter
         self.show_box = show_box
+        self.spatial = spatial
         self.bootstrap_frames = deque(maxlen=120)
         self.recent_poses = deque(maxlen=2)
         self.intro_start = None
@@ -52,6 +55,8 @@ class Stream:
         self.sequence = 0
 
     def clear_map(self):
+        if self.spatial is not None:
+            self.spatial.clear_pose()
         self.motion = CameraMotion()
         self.reference = self.reference_stamp = self.reference_up = None
         self.reference_ground = None
@@ -240,6 +245,8 @@ class Stream:
                 self.try_anchor(stamp)
             if self.anchor is not None:
                 pose = self.anchor.camera_pose(camera)
+                if self.spatial is not None:
+                    self.spatial.update_pose(pose)
                 height, width = image.shape[:2]
                 k = np.diag([width / TRACK_WIDTH, height / TRACK_HEIGHT, 1.]) @ self.intrinsic
                 playback = guide_playback(stamp, self.renderer.duration, self.intro_start, reply_start, reply_end)
@@ -273,6 +280,7 @@ class Stream:
 
 async def run(args):
     from renderer import YunhaiRenderer
+    codec = IvasCodec(args.ivas_library) if args.ivas_library else None
 
     audio = args.audio or args.model[0].parent.parent / "yunhai_audio.m4a"
     soundtrack_packet = None
@@ -286,29 +294,49 @@ async def run(args):
     k = camera_matrix(args.focal_factor)
     tracker = OrbTracker(args.orb_host, args.vocabulary, k)
     active = False
+    poses = {}
+    audio_connections = set()
     try:
         renderer = YunhaiRenderer(args.model, args.person_height)
         renderer.warm(k)
+        opening = decode_opening_audio(audio, renderer.duration) if codec and soundtrack_packet else b""
 
         async def client(socket):
             nonlocal active
-            if socket.request.path not in (ROUTE, PREVIEW_ROUTE):
+            url = urlsplit(socket.request.path)
+            key = session_key(url)
+            if url.path == AUDIO_PATH and codec and key:
+                if key in audio_connections:
+                    await socket.close(4003, "Audio session busy")
+                    return
+                audio_connections.add(key)
+                try:
+                    await serve_audio(socket, codec, opening, lambda: poses.get(key))
+                except Exception:
+                    LOG.exception("IVAS audio session failed")
+                    await socket.close(1011, "IVAS audio session failed")
+                finally:
+                    audio_connections.remove(key)
+                return
+            if url.path != ROUTE:
                 await socket.close(1008, "Unknown path")
                 return
             if active:
                 await socket.close(4003, "AR stream busy")
                 return
             active = True
+            spatial = AvatarPose(args.person_height) if codec and key else None
+            if spatial is not None:
+                poses[key] = spatial
             stream = Stream(tracker, renderer, k, args.camera_height, ground_segmenter,
-                            show_box=socket.request.path == PREVIEW_ROUTE)
+                            show_box=parse_qs(url.query).get("debug_bbox") == ["1"], spatial=spatial)
             LOG.info("Guide stream connected")
             try:
-                if soundtrack_packet is not None:
+                if soundtrack_packet is not None and spatial is None:
                     await socket.send(soundtrack_packet)
                 async for packet in socket:
                     if not isinstance(packet, bytes):
-                        raise ValueError("Expected binary video frames")
-                    # Await the single outstanding frame before acknowledging the next.
+                        raise ValueError("Expected binary AR media")
                     # Shield the work so a disconnect cannot race a native tracker reset.
                     task = asyncio.create_task(asyncio.to_thread(stream.process, packet))
                     try:
@@ -320,11 +348,13 @@ async def run(args):
             except ConnectionClosed:
                 pass
             except ValueError:
-                await socket.close(1008, "Invalid video frame")
+                await socket.close(1008, "Invalid AR media")
             except Exception:
                 LOG.exception("Guide frame processing failed")
                 await socket.close(1011, "Guide processing failed")
             finally:
+                if spatial is not None:
+                    poses.pop(key, None)
                 active = False
                 LOG.info("Guide stream closed frames=%s", stream.sequence)
 
@@ -341,6 +371,7 @@ def main():
     parser.add_argument("--vocabulary", type=Path, required=True)
     parser.add_argument("--model", type=Path, nargs="+", required=True)
     parser.add_argument("--audio", type=Path, help="Soundtrack file, defaults to yunhai_audio.m4a alongside the model segments")
+    parser.add_argument("--ivas-library", type=Path, help="Optional native IVAS encoding bridge")
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--focal-factor", type=float, default=.90)
     parser.add_argument("--camera-height", type=float, default=1.50)

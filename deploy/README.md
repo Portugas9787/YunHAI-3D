@@ -103,3 +103,43 @@ systemctl --user status yunhai-guide@assistant yunhai-guide@ar yunhai-guide@voic
 ```bash
 node --test services/guide/test/pairing.test.mjs
 ```
+
+## IVAS 数字人空间音频
+
+将带有 `sdk/` 的 IVAS PC 参考代码放在仓库同级的 `ivas-codec/` 目录，或用
+`IVAS_ROOT` 指定其路径。激活 Emscripten 环境后，用 CMake 构建服务端原生编解码桥和浏览器端
+WebAssembly 编解码器。服务器使用 FFmpeg 解码开场音轨。IVAS 参考代码和编译产物的使用及分发适用其随附许可文件。
+
+```bash
+bash deploy/build-ivas.sh
+bash deploy/setup-guide.sh
+```
+
+在 `guide.env` 中将 `YUNHAI_IVAS_LIBRARY` 设为
+`build/ivas-native/libyunhai_ivas.so` 的绝对路径，重启 `ar`、`voice` 和 `https`。
+更新过浏览器端代码后重新运行 `setup-guide.sh`。如果把 WebAssembly 输出到其他位置，
+构建和安装时使用相同的 `YUNHAI_IVAS_WEB_DIR`。
+
+浏览器使用现有的 `/api/realtime` WebSocket 建立一条双向 IVAS ISM 会话。协商完成后，
+这条连接同时承载对话控制 JSON 和两方向的原始 RTP 二进制消息，每帧 20 ms，PT 96、RTP
+时钟 16 kHz。两方向各有自己的 SSRC、序号和时钟。浏览器仍通过独立的 `/yunhai-ar/v1`
+交换视频帧，服务端以会话标识将 AR 计算得到的位姿与音频关联。
+
+- 浏览器将麦克风输入转成 48 kHz 单声道，用单对象 IVAS ISM 编码，元数据统一为正前方，
+  方位角和仰角均为 0°、距离为 1 m。服务端解码并转换成千问接口接收的 16 kHz 单声道 PCM。
+- 人物锚定后，服务端从录制音轨开始播报，收到千问回复时由服务端停止开场音轨并切到回复。
+  两种音源共享一个下行 ISM 编码器和一个 SSRC。服务端每帧将嘴部估计点（锚点上方人物身高
+  的 90%）转换到相机坐标系，计算方位、仰角和距离，暂时缺少有效位姿时使用正前方。
+  浏览器使用 WebAssembly 解码为 48 kHz 双耳音频，再通过 Web Audio 播放。
+
+清空 `YUNHAI_IVAS_LIBRARY` 并重启后可使用原有的普通语音与导览播放。
+
+以下检查可在没有 GPU、相机或语音账号的环境运行。测试在同一条下行 RTP 流内从开场切到回复，
+检查时钟、序号和声像，也将浏览器 WASM 编码的上行样本交给服务端解码。
+
+```bash
+python3 tests/check_ivas_audio.py build/ivas-native/libyunhai_ivas.so --packets build/ivas-test-packets.bin
+node tests/check_ivas_wasm.mjs build/ivas-web/yunhai-ivas.mjs build/ivas-test-packets.bin build/ivas-mic-test.bin
+python3 tests/check_ivas_audio.py build/ivas-native/libyunhai_ivas.so --microphone-packets build/ivas-mic-test.bin
+YUNHAI_TEST_IVAS=1 node --test services/guide/test/pairing.test.mjs
+```

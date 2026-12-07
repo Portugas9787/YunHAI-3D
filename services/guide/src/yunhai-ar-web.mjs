@@ -4,6 +4,7 @@ import { copyFile, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket, { WebSocketServer } from 'ws';
+import { audioSessionPattern } from './ivas-transport.mjs';
 
 const dist = fileURLToPath(new URL('../../../web/dist/', import.meta.resolve('qwen-audio-agent/gateway-application')));
 const modulePath = '/yunhai-ar.js';
@@ -46,8 +47,13 @@ async function installWebUiPatches() {
       're||de||!j.current||!V.current||document.documentElement.dataset.yunhaiGuideActive==="true")&&!(V.current.readyState'],
     ['if(re||!j.current)return;if(r?.(Se,Date.now())===!1)',
       'if(re||!j.current||document.documentElement.dataset.yunhaiGuideActive==="true")return;if(r?.(Se,Date.now())===!1)'],
+    ['createSocket:dC,clientType:c', 'createSocket:(...args)=>yunhaiCreateVoiceSocket(dC,...args),clientType:c'],
+    ['bi.current=l;const pn=', 'bi.current=l,yunhaiSetVoiceMuted(l);const pn='],
+    ['new ee),Le.current.resume().catch(be=>',
+      'new ee),yunhaiUseVoiceContext(Le.current),Le.current.resume().catch(be=>',
+      'new ee),globalThis.yunhaiVoiceContext?.(Le.current),Le.current.resume().catch(be=>'],
   ];
-  let patched = source;
+  let patched = source.replace('bt.connect(globalThis.yunhaiVoiceDestination?.(fe)??fe.destination)', 'bt.connect(fe.destination)');
   for (const [original, replacement, previous] of changes) {
     const matches = [original, previous].filter(anchor => anchor && patched.includes(anchor));
     if (patched.split(replacement).length === 2 && !matches.length) continue;
@@ -56,17 +62,28 @@ async function installWebUiPatches() {
     }
     patched = patched.replace(matches[0], replacement);
   }
+  const voiceImport = 'import{createVoiceSocket as yunhaiCreateVoiceSocket,useVoiceContext as yunhaiUseVoiceContext,setVoiceMuted as yunhaiSetVoiceMuted}from"/yunhai-ivas-audio.js";\n';
+  if (patched.startsWith('import{createVoiceSocket as yunhaiCreateVoiceSocket,')) {
+    patched = patched.slice(patched.indexOf('\n') + 1);
+  }
+  patched = voiceImport + patched;
   if (patched !== source) await writeFile(path, patched);
 }
 
-export async function installArFrontend({ patchIndex = true, enableGuide = true } = {}) {
+export async function installArFrontend({ patchIndex = true, enableGuide = true, enableIvas = false } = {}) {
   await installWebUiPatches();
   await copyFile(new URL('../yunhai_ar/frontend.js', import.meta.url), resolve(dist, 'yunhai-ar.js'));
+  await copyFile(new URL('../yunhai_ar/ivas-audio.js', import.meta.url), resolve(dist, 'yunhai-ivas-audio.js'));
+  if (enableIvas) {
+    await copyFile(new URL('../yunhai_ar/yunhai-ivas.mjs', import.meta.url), resolve(dist, 'yunhai-ivas.js'));
+    await copyFile(new URL('../yunhai_ar/yunhai-ivas.wasm', import.meta.url), resolve(dist, 'yunhai-ivas.wasm'));
+  }
   if (!patchIndex) return;
   const index = resolve(dist, 'index.html');
   const html = await readFile(index, 'utf8');
-  const branded = withArModule(html).replace(' data-yunhai-voice-only', '');
-  const patched = enableGuide ? branded : branded.replace('<html ', '<html data-yunhai-voice-only ');
+  const branded = withArModule(html).replace(/ data-yunhai-(voice-only|ivas)/g, '');
+  const flags = enableIvas ? ' data-yunhai-ivas' : enableGuide ? '' : ' data-yunhai-voice-only';
+  const patched = branded.replace('<html ', `<html${flags} `);
   if (patched !== html) await writeFile(index, patched);
 }
 
@@ -82,8 +99,12 @@ export function createArRelay(port, { authorize, showBoundingBox = false } = {})
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('invalid YUNHAI_AR_WORKER_PORT');
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024, perMessageDeflate: false });
   const locals = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-  sockets.on('connection', client => {
-    const worker = new WebSocket(`ws://127.0.0.1:${port}${arSocketPath}${showBoundingBox ? '?debug_bbox=1' : ''}`, {
+  sockets.on('connection', (client, request) => {
+    const target = new URL(`ws://127.0.0.1:${port}${arSocketPath}`);
+    if (showBoundingBox) target.searchParams.set('debug_bbox', '1');
+    const session = new URL(request.url, 'http://localhost').searchParams.get('audioSession');
+    if (audioSessionPattern.test(session ?? '')) target.searchParams.set('audioSession', session);
+    const worker = new WebSocket(target, {
       maxPayload: 2 * 1024 * 1024, perMessageDeflate: false, handshakeTimeout: 3000,
     });
     const stop = () => {
@@ -143,6 +164,7 @@ export async function startArPreview({ port, workerPort }) {
   const relay = createArRelay(workerPort, { showBoundingBox: true });
   const types = new Map([
     ['.html', 'text/html; charset=utf-8'], ['.js', 'text/javascript; charset=utf-8'],
+    ['.wasm', 'application/wasm'],
     ['.css', 'text/css; charset=utf-8'], ['.svg', 'image/svg+xml'], ['.png', 'image/png'],
     ['.ico', 'image/x-icon'], ['.woff2', 'font/woff2'],
   ]);
@@ -159,7 +181,8 @@ export async function startArPreview({ port, workerPort }) {
       if (!info.isFile()) throw Error('not an asset');
       const type = types.get(path.slice(path.lastIndexOf('.'))) ?? 'application/octet-stream';
       if (pathname === '/') {
-        const html = withArModule(await readFile(path, 'utf8')).replace('<html ', '<html data-yunhai-preview ');
+        const html = withArModule(await readFile(path, 'utf8'))
+          .replace(/ data-yunhai-(voice-only|ivas)/g, '').replace('<html ', '<html data-yunhai-preview ');
         response.writeHead(200, {
           'Content-Type': type, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
         }).end(html);

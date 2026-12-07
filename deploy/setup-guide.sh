@@ -13,7 +13,11 @@ mkdir -p -- "$runtime"
 git -C "$assistant" archive "$revision:integrations/qwen_audio_agent" | tar -x -C "$runtime"
 mkdir -p -- "$runtime/yunhai_ar"
 cp -- "$repo/services/guide/src/"*.mjs "$runtime/src/"
-cp -- "$repo/services/guide/yunhai_ar/frontend.js" "$runtime/yunhai_ar/"
+cp -- "$repo/services/guide/yunhai_ar/"{frontend,ivas-audio}.js "$runtime/yunhai_ar/"
+web_ivas=${YUNHAI_IVAS_WEB_DIR:-$repo/build/ivas-web}
+if [[ -f "$web_ivas/yunhai-ivas.wasm" ]]; then
+    cp -- "$web_ivas/"yunhai-ivas.{mjs,wasm} "$runtime/yunhai_ar/"
+fi
 node "$repo/deploy/prepare-guide.mjs" "$runtime"
 (cd "$runtime" && npm ci --ignore-scripts --engine-strict --no-audit --no-fund)
 echo "Installed guide in $runtime"
