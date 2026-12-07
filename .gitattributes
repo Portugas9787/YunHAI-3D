@@ -4,3 +4,4 @@
 *.png binary
 *.jpg binary
 *.woff2 binary
+assets/spatial_audio_test/**/*.npz filter=lfs diff=lfs merge=lfs -text

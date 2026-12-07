@@ -14,6 +14,7 @@ build/
 dist/
 /var/
 *.npz
+!/assets/spatial_audio_test/**/*.npz
 *.safetensors
 *.ckpt
 *.pt

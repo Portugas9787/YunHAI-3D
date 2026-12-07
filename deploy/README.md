@@ -134,6 +134,21 @@ bash deploy/setup-guide.sh
 
 清空 `YUNHAI_IVAS_LIBRARY` 并重启后可使用原有的普通语音与导览播放。
 
+### 本地测试素材
+
+`assets/spatial_audio_test/` 保存 2026 年 11 月首次重建时交付的两套云海 4DGS，供本地 IVAS 空间音频联调。
+
+| 素材 | 模型目录 | 测试场景 |
+| --- | --- | --- |
+| Kling 5555 | [`kling_5555_opening`](../assets/spatial_audio_test/kling_5555_opening/) | 云海站立说开场白 |
+| Kling 3880 | [`kling_3880_walk`](../assets/spatial_audio_test/kling_3880_walk/) | 第 1 段从画面左侧走入并站定，随后继续讲解 |
+
+每套包含 `segment_01` 到 `segment_03` 的原始 `yunhai_4dgs.npz`。三个独立模型按顺序对应源视频的 0–5、5–10 和 10–15 秒，帧率为 24 FPS，相邻段共用一个边界帧。
+
+安装 Git LFS 后，在仓库根目录执行 `git lfs pull --include="assets/spatial_audio_test/**"`。在 `guide.env` 中将 `YUNHAI_MODEL_DIR` 设为表中所选模型目录的绝对路径，再重启 `ar`、`voice` 和 `https`。音轨通过 `YUNHAI_AUDIO` 指定本地 AAC/M4A 文件。要检查口型与声音同步，使用所选素材的原始音轨。
+
+### 编解码检查
+
 以下检查可在没有 GPU、相机或语音账号的环境运行。测试在同一条下行 RTP 流内从开场切到回复，
 检查时钟、序号和声像，也将浏览器 WASM 编码的上行样本交给服务端解码。
 

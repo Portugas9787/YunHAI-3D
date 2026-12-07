@@ -50,6 +50,8 @@ cd YunHAI-3D
 
 ## 检查部署
 
+使用最早版云海开场白和走入画面的 4DGS 素材测试空间音频时，可按部署说明下载模型并配置本地导览。[IVAS 空间音频测试素材](deploy/README.md#本地测试素材)
+
 在生成环境中运行 `python -m unittest discover -s generation -v`，可检查分段、音轨和模型时间轴。AR worker 就绪后，在安装了渲染依赖的环境中执行 `python tests/check_ar_stream.py`，可验证一帧摄像头格式的数据完整往返。使用 `--video /path/to/room.mp4 --require-avatar` 可进一步检查有地面纹理和横向位移的场景能否完成定位并输出人物帧。
 
 模型权重由部署者按上游条款取得。生成环节的模型与人物使用条件见[生成说明](generation/README.md)，第三方组件来源见[依赖说明](THIRD_PARTY.md)。团队开发流程见[参与指南](CONTRIBUTING.md)。
