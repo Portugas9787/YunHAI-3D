@@ -26,7 +26,8 @@ const origin = publicUrl.origin;
 const hostHeader = publicUrl.host;
 const bindHost = process.env.YUNHAI_BIND || '0.0.0.0';
 const tlsPort = Number(process.env.YUNHAI_HTTPS_PORT || publicUrl.port || 443);
-const voicePort = Number(process.env.QWEN_AUDIO_PORT || 3101);
+const voicePort = process.env.YUNHAI_PREVIEW_PAIRED === '1'
+  ? Number(process.env.YUNHAI_PREVIEW_PORT || 3102) : Number(process.env.QWEN_AUDIO_PORT || 3101);
 const arPort = Number(process.env.YUNHAI_AR_WORKER_PORT || 0);
 const [key, cert] = await Promise.all([
   readFile(process.env.YUNHAI_TLS_KEY), readFile(process.env.YUNHAI_TLS_CERT),
