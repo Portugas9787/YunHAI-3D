@@ -1,4 +1,4 @@
-import { resumeSpatialOutput, spatialVideoSession } from '/yunhai-ivas-audio.js';
+import { createPreviewVoiceSocket, resumeSpatialOutput, spatialVideoSession } from '/yunhai-ivas-audio.js';
 
 const assistantName = 'YunHAI 3D';
 const mobileLayout = '(max-width: 680px)';
@@ -195,6 +195,7 @@ function stop(removePanel = true) {
     session = null;
     cancelAnimationFrame(current.raf);
     current.socket.close();
+    current.previewVoice?.close();
     stopSound(current);
     current.audioContext?.close().catch(() => {});
   }
@@ -232,7 +233,7 @@ function cameraFrame(current, now) {
     return;
   }
   current.track = track;
-  if (!current.ready || current.busy || now - current.sentAt < 32 || video.currentTime === current.videoTime
+  if (!current.ready || !current.audioNegotiated || current.busy || now - current.sentAt < 32 || video.currentTime === current.videoTime
       || !video.videoWidth || !video.videoHeight) return;
   current.busy = true;
   current.sentAt = now;
@@ -290,8 +291,14 @@ async function toggle() {
   if (audioSession) url.searchParams.set('audioSession', audioSession);
   const socket = new WebSocket(url);
   socket.binaryType = 'arraybuffer';
-  const current = { socket, audioContext, sentAt: -Infinity, ready: false, busy: false, reply: activeReply, replyTiming: true };
+  const previewVoice = document.documentElement.hasAttribute('data-yunhai-ivas-preview')
+    ? createPreviewVoiceSocket() : null;
+  const current = { socket, audioContext, previewVoice, audioNegotiated: !previewVoice,
+    sentAt: -Infinity, ready: false, busy: false, reply: activeReply, replyTiming: true };
   session = current;
+  // Finish IVAS negotiation before AR frames can place the avatar and start the opening audio.
+  previewVoice?.addEventListener('yunhai-ivas-ready', () => { current.audioNegotiated = true; });
+  previewVoice?.addEventListener('close', () => fail(current, '空间音频连接已断开，请重新开启导览'));
   document.documentElement.dataset.yunhaiGuideActive = 'true';
   audioReady.then(ready => { if (!ready) current.audioError = true; });
   mountPanel();

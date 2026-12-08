@@ -134,6 +134,26 @@ bash deploy/setup-guide.sh
 
 清空 `YUNHAI_IVAS_LIBRARY` 并重启后可使用原有的普通语音与导览播放。
 
+### 手机空间音频预览
+
+完成 AR 模型、开场音轨和 IVAS 编解码器部署后，可在无需千问账号的预览中验证数字人开场空间音频。
+在同一份 `guide.env` 中启用 `YUNHAI_PREVIEW_IVAS=1`，再按上文配置手机访问用的证书、
+`YUNHAI_PUBLIC_ORIGIN` 和 `YUNHAI_PREVIEW_PAIRED=1`。分别启动以下服务，最后签发配对码：
+
+```bash
+bash deploy/guide.sh ar
+bash deploy/guide.sh preview
+bash deploy/guide.sh https
+bash deploy/guide.sh pair "手机 IVAS 预览"
+```
+
+手机用系统浏览器扫码配对后，允许摄像头并启动 AR 导览。浏览器在开始发送画面前协商同源的
+`/api/realtime` IVAS 音频连接，数字人锚定后播放开场音轨。预览使用独立的设备配对会话，
+并通过 HTTPS 入口校验访问权限。只在本机验证时，设置 `YUNHAI_PREVIEW_IVAS=1` 并运行
+`ar`、`preview` 后访问 `http://127.0.0.1:3102`。使用正式千问对话时，清除预览设置并运行 `voice`。
+
+### 编解码检查
+
 以下检查可在没有 GPU、相机或语音账号的环境运行。测试在同一条下行 RTP 流内从开场切到回复，
 检查时钟、序号和声像，也将浏览器 WASM 编码的上行样本交给服务端解码。
 

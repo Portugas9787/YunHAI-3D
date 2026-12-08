@@ -9,7 +9,7 @@ function ivasEnabled() {
 }
 
 export function spatialVideoSession() {
-  return ivasEnabled() ? session : null;
+  return ivasEnabled() || document.documentElement.hasAttribute('data-yunhai-ivas-preview') ? session : null;
 }
 
 export function useVoiceContext(context) {
@@ -135,6 +135,7 @@ class IvasLink {
           event.clock !== 16000 || event.ptime !== 20) throw new Error('Unsupported IVAS format');
       this.ready = true;
       this.flushMicrophone();
+      this.socket.dispatchEvent(new Event('yunhai-ivas-ready'));
     } else if (event.type === 'yunhai.audio.source') {
       this.clear(true);
       this.source = event.source;
@@ -234,12 +235,21 @@ class IvasLink {
   }
 }
 
-export function createVoiceSocket(create, address, ...options) {
-  if (!ivasEnabled()) return create(address, ...options);
+function openIvasSocket(create, address, ...options) {
   const url = new URL(address);
   url.searchParams.set('audioMode', 'ISM');
   url.searchParams.set('audioSession', session);
   const socket = create(url.href, ...options);
   activeLink = new IvasLink(socket);
   return socket;
+}
+
+export function createVoiceSocket(create, address, ...options) {
+  return ivasEnabled() ? openIvasSocket(create, address, ...options) : create(address, ...options);
+}
+
+export function createPreviewVoiceSocket() {
+  const url = new URL('/api/realtime', location.href);
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return openIvasSocket(address => new WebSocket(address), url);
 }

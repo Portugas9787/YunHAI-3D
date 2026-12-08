@@ -4,7 +4,8 @@ import { copyFile, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket, { WebSocketServer } from 'ws';
-import { audioSessionPattern } from './ivas-transport.mjs';
+import { attachIvas, audioSessionPattern } from './ivas-transport.mjs';
+import { createPreviewAccess, isLocalPreviewUpgrade } from './preview-access.mjs';
 
 const dist = fileURLToPath(new URL('../../../web/dist/', import.meta.resolve('qwen-audio-agent/gateway-application')));
 const modulePath = '/yunhai-ar.js';
@@ -159,9 +160,12 @@ export function createArRelay(port, { authorize, showBoundingBox = false } = {})
   };
 }
 
-export async function startArPreview({ port, workerPort }) {
-  await installArFrontend({ patchIndex: false });
-  const relay = createArRelay(workerPort, { showBoundingBox: true });
+export async function startArPreview({ port, workerPort, enableIvas = false, publicOrigin }) {
+  const access = publicOrigin === undefined ? null : await createPreviewAccess(publicOrigin);
+  const authorize = access?.authorizeUpgrade ?? isLocalPreviewUpgrade;
+  await installArFrontend({ patchIndex: false, enableIvas });
+  const relay = createArRelay(workerPort, { showBoundingBox: true, authorize });
+  const audio = enableIvas ? new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 4096 }) : null;
   const types = new Map([
     ['.html', 'text/html; charset=utf-8'], ['.js', 'text/javascript; charset=utf-8'],
     ['.wasm', 'application/wasm'],
@@ -171,6 +175,7 @@ export async function startArPreview({ port, workerPort }) {
   const handle = async (request, response) => {
     try {
       const { pathname } = new URL(request.url, 'http://localhost');
+      if (access && await access.handle(request, response, pathname)) return;
       if (pathname === '/api/health') {
         response.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true,"yunhaiAr":true}');
         return;
@@ -180,9 +185,10 @@ export async function startArPreview({ port, workerPort }) {
       const info = await stat(path);
       if (!info.isFile()) throw Error('not an asset');
       const type = types.get(path.slice(path.lastIndexOf('.'))) ?? 'application/octet-stream';
-      if (pathname === '/') {
+      if (pathname === '/' || pathname === '/index.html') {
+        const flags = enableIvas ? ' data-yunhai-preview data-yunhai-ivas-preview ' : ' data-yunhai-preview ';
         const html = withArModule(await readFile(path, 'utf8'))
-          .replace(/ data-yunhai-(voice-only|ivas)/g, '').replace('<html ', '<html data-yunhai-preview ');
+          .replace(/ data-yunhai-(?:voice-only|ivas-preview|ivas)(?=[\s>])/g, '').replace('<html ', `<html${flags}`);
         response.writeHead(200, {
           'Content-Type': type, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
         }).end(html);
@@ -196,10 +202,26 @@ export async function startArPreview({ port, workerPort }) {
   };
   const server = createServer(handle);
   server.on('upgrade', (request, socket, head) => {
-    if (request.url?.split('?')[0] === arSocketPath) relay.upgrade(request, socket, head);
-    else socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+    const url = /^\/(?!\/)/.test(request.url ?? '') ? URL.parse(request.url, 'http://localhost') : null;
+    if (url?.pathname === arSocketPath) return relay.upgrade(request, socket, head);
+    const reject = status => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
+    if (!audio || url?.pathname !== '/api/realtime') return reject('503 Service Unavailable');
+    if (!authorize(request)) return reject('401 Unauthorized');
+    if (url.searchParams.get('audioMode') !== 'ISM' || !audioSessionPattern.test(url.searchParams.get('audioSession') ?? '')) {
+      return reject('400 Bad Request');
+    }
+    audio.handleUpgrade(request, socket, head, peer => {
+      peer.on('error', () => peer.terminate());
+      attachIvas(peer, url, workerPort)(() => {});
+    });
   });
-  server.on('close', () => relay.close());
+  server.on('close', () => {
+    relay.close();
+    if (audio) {
+      for (const peer of audio.clients) peer.terminate();
+      audio.close();
+    }
+  });
   server.listen(port, '127.0.0.1');
   return server;
 }

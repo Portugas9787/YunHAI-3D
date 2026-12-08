@@ -27,7 +27,8 @@ async function freePort() {
   return port;
 }
 
-test('pair a browser over trusted HTTPS and transfer a guide frame', { timeout: 65000 }, async t => {
+async function checkPairing(t, { preview = false } = {}) {
+  const ivas = preview || testIvas;
   const dir = await mkdtemp(join(tmpdir(), 'yunhai-pairing-'));
   const backend = createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
@@ -88,17 +89,25 @@ test('pair a browser over trusted HTTPS and transfer a guide frame', { timeout: 
     QWEN_AUDIO_PORT: String(port), QWEN_AUDIO_MEDIA_PORT: String(media), YUNHAI_AR_WORKER_PORT: String(arPort),
     YUNHAI_PUBLIC_ORIGIN: origin, YUNHAI_BIND: '127.0.0.1', YUNHAI_TLS_KEY: key, YUNHAI_TLS_CERT: cert,
   });
-  if (testIvas) env.YUNHAI_IVAS_LIBRARY = 'enabled-for-transport-test';
-  function start(file) {
-    const child = spawn(process.execPath, [join(runtime, 'src', file)], { env, stdio: ['ignore','ignore','pipe'] });
+  if (ivas) env.YUNHAI_IVAS_LIBRARY = 'enabled-for-transport-test';
+  if (preview) {
+    delete env.DASHSCOPE_API_KEY;
+    Object.assign(env, {
+      MULTIMODAL_AGENT_PROVIDER_MODE: 'mock', QWEN_AUDIO_ENABLE_REAL: '0',
+      YUNHAI_PREVIEW_IVAS: '1', YUNHAI_PREVIEW_PAIRED: '1', YUNHAI_PREVIEW_PORT: String(port),
+      YUNHAI_PREVIEW_ACCESS_DIR: join(dir, 'preview-access'),
+    });
+  }
+  function start(file, ...args) {
+    const child = spawn(process.execPath, [join(runtime, 'src', file), ...args], { env, stdio: ['ignore','ignore','pipe'] });
     let error = '';
     child.stderr.on('data', data => { error = (error + data).slice(-1600); });
     children.push(child);
     return () => { if (child.exitCode !== null) throw Error('Service exited: ' + error); };
   }
-  const alive = [start('start.mjs'), start('yunhai-ar-lan.mjs')];
-  async function get(path, { cookie, body } = {}) {
-    const opts = { ca, lookup, method: body ? 'POST' : 'GET', headers: { origin, ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': 'application/json' } : {}) } };
+  const alive = [start('start.mjs', ...(preview ? ['--preview'] : [])), start('yunhai-ar-lan.mjs')];
+  async function get(path, { cookie, body, method = body ? 'POST' : 'GET' } = {}) {
+    const opts = { ca, lookup, method, headers: { origin, ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': 'application/json' } : {}) } };
     return new Promise((resolve, reject) => {
       const req = request(origin + path, opts, res => {
         let data = ''; res.setEncoding('utf8'); res.on('data', chunk => { data += chunk; });
@@ -127,6 +136,14 @@ test('pair a browser over trusted HTTPS and transfer a guide frame', { timeout: 
   assert.match(html, /yunhai-ar\.js/);
   assert.equal((await get('/yunhai-ar.js', { cookie })).code, 200);
   assert.equal((await get('/yunhai-ivas-audio.js', { cookie })).code, 200);
+  if (preview) {
+    assert.match(html, /data-yunhai-preview data-yunhai-ivas-preview/);
+    const wasm = await get('/yunhai-ivas.wasm', { cookie, method: 'HEAD' });
+    assert.equal(wasm.code, 200);
+    assert.equal(wasm.headers['content-type'], 'application/wasm');
+    assert.equal((await get('/')).code, 401);
+    assert.equal((await get('/api/access/devices', { cookie, body: '{}' })).code, 403);
+  }
   const peer = new ws.WebSocket(origin.replace('https:', 'wss:') + '/yunhai-ar/v1', { ca, origin, lookup, headers: { cookie } });
   peers.push(peer);
   assert.equal(JSON.parse((await once(peer, 'message'))[0]).state, 'ready');
@@ -140,9 +157,21 @@ test('pair a browser over trusted HTTPS and transfer a guide frame', { timeout: 
   assert.equal(JSON.parse((await once(spatial, 'message'))[0]).state, 'ready');
   assert.deepEqual(workerPaths, ['/yunhai-ar/v1', videoPath]);
 
-  if (testIvas) {
+  if (ivas) {
     assert.match(html, /data-yunhai-ivas/);
     const audioPath = '/api/realtime?audioMode=ISM&audioSession=0123456789abcdef0123456789abcdef';
+    if (preview) {
+      const rejected = new ws.WebSocket(origin.replace('https:', 'wss:') + audioPath, { ca, origin, lookup });
+      peers.push(rejected);
+      const status = await new Promise((resolve, reject) => {
+        rejected.on('error', reject);
+        rejected.once('unexpected-response', (_, response) => {
+          response.resume();
+          resolve(response.statusCode);
+        });
+      });
+      assert.equal(status, 401);
+    }
     const audio = new ws.WebSocket(origin.replace('https:', 'wss:') + audioPath,
       { ca, origin, lookup, headers: { cookie } });
     peers.push(audio);
@@ -159,4 +188,9 @@ test('pair a browser over trusted HTTPS and transfer a guide frame', { timeout: 
     audio.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: 'AAAA' }));
     assert.equal((await closed)[0], 1008);
   }
-});
+}
+
+test('pair a browser over trusted HTTPS and transfer a guide frame', { timeout: 65000 },
+  t => checkPairing(t));
+test('paired phone preview negotiates IVAS without a Qwen account', { timeout: 65000, skip: !testIvas },
+  t => checkPairing(t, { preview: true }));

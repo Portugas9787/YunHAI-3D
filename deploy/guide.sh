@@ -16,7 +16,10 @@ case "${1:-}" in
   voice) exec "$node" "$runtime/src/start.mjs" ;;
   https) exec "$node" "$runtime/src/yunhai-ar-lan.mjs" ;;
   preview) exec "$node" "$runtime/src/start.mjs" --preview ;;
-  pair) exec "$node" "$runtime/node_modules/qwen-audio-agent/cli/bin/qwenaudio.mjs" gateway pair --url "http://127.0.0.1:${QWEN_AUDIO_PORT:-3101}" --endpoint "${YUNHAI_PUBLIC_ORIGIN:?Set the public HTTPS origin}" --name "${2:-phone}" ;;
+  pair)
+    pair_port=${QWEN_AUDIO_PORT:-3101}
+    if [[ "${YUNHAI_PREVIEW_PAIRED:-0}" == 1 ]]; then pair_port=${YUNHAI_PREVIEW_PORT:-3102}; fi
+    exec "$node" "$runtime/node_modules/qwen-audio-agent/cli/bin/qwenaudio.mjs" gateway pair --url "http://127.0.0.1:$pair_port" --endpoint "${YUNHAI_PUBLIC_ORIGIN:?Set the public HTTPS origin}" --name "${2:-phone}" ;;
   ar) exec bash "$repo/services/guide/yunhai_ar/run.sh" ;;
   *) echo 'Usage: guide.sh {assistant|voice|https|pair [device name]|ar|preview}' >&2; exit 2 ;;
 esac

@@ -7,7 +7,16 @@ import { arSocketPath, createArRelay, installArFrontend, startArPreview } from '
 
 const arPort = Number(process.env.YUNHAI_AR_WORKER_PORT || 0);
 if (process.argv.includes('--preview')) {
-  const server = await startArPreview({ port: Number(process.env.YUNHAI_PREVIEW_PORT || 3102), workerPort: arPort || 8766 });
+  const enableIvas = process.env.YUNHAI_PREVIEW_IVAS === '1';
+  const paired = process.env.YUNHAI_PREVIEW_PAIRED === '1';
+  if (enableIvas && !process.env.YUNHAI_IVAS_LIBRARY) throw new Error('Set YUNHAI_IVAS_LIBRARY for IVAS preview');
+  if (paired && !enableIvas) throw new Error('Paired preview requires YUNHAI_PREVIEW_IVAS=1');
+  const server = await startArPreview({
+    port: Number(process.env.YUNHAI_PREVIEW_PORT || 3102),
+    workerPort: arPort || 8766,
+    enableIvas,
+    publicOrigin: paired ? (process.env.YUNHAI_PUBLIC_ORIGIN ?? '') : undefined,
+  });
   await once(server, 'listening');
   console.log('Preview ready on', server.address());
 } else {
