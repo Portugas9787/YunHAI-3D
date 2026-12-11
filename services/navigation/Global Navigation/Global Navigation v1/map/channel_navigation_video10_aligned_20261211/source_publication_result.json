@@ -1,0 +1,34 @@
+{
+  "observed_segments": 4863,
+  "junctions": 886,
+  "held_out_sources": [
+    "video7.mp4",
+    "video8.mp4"
+  ],
+  "training_sources": [
+    "route_sample1.mp4",
+    "route_sample2.mp4",
+    "route_sample3.mp4",
+    "route_sample4.mp4",
+    "route_sample5.mp4",
+    "map_turn_around.mp4",
+    "video5.mp4",
+    "video6.mp4",
+    "video1.mp4",
+    "video2.mp4",
+    "video3.mp4",
+    "video4.mp4",
+    "map_slow.mp4",
+    "map_slow_around.mp4",
+    "map_pillar.mp4",
+    "map_tv.mp4",
+    "route_sample6.mp4"
+  ],
+  "source_inputs_sha256": "ed3156e4dc30bead709f2f6542cc58e0938edae1474a841bd5161623f363bc9e",
+  "candidate_completion_sha256": "e8b6e1619a2e386ec29f679988b69906cd237c200325c89a0e7c62d9f047f5af",
+  "background": "clean projected point cloud in exact route coordinates",
+  "initial_plan_reachable": true,
+  "component_count": 2,
+  "independent_validation_performed": false,
+  "default_pointer_changed": false
+}

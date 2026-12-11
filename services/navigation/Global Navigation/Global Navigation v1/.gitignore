@@ -1,0 +1,13 @@
+/.cache/
+/results/
+/.venv/
+/runtime/
+*.whl
+/map/*
+!/map/current.json
+!/map/channel_navigation_video10_aligned_20261211/
+/map/*/localization_cache/
+/videos/previews/
+__pycache__/
+*.pyc
+*.pyo

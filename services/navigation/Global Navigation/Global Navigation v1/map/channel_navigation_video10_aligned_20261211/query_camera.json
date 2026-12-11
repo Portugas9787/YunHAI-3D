@@ -1,0 +1,102 @@
+{
+  "height": 540,
+  "model": "SIMPLE_PINHOLE",
+  "params": [
+    856.7547169811321,
+    480.0,
+    270.0
+  ],
+  "provenance": {
+    "calibration_file": "C:\\Users\\Administrator\\Desktop\\巴展样机\\maps\\all_recordings_tv_pillar\\sparse\\0\\cameras.bin",
+    "calibration_sha256": "23ee43c182f7c37318a2cbd5ff6cbaae735fb83c793e440961c06a7802297e5e",
+    "declared_sources": [
+      {
+        "file": "map_turn_around.mp4",
+        "registered": 1237,
+        "relative_path": "map_sources/map_turn_around.mp4",
+        "sampled": 1260,
+        "sha256": "ffb4e761700bac4bb0ecfe5c5f83617cf35b254229470dd056a3dc9433b06913"
+      },
+      {
+        "file": "video5.mp4",
+        "registered": 295,
+        "relative_path": "map_sources/video5.mp4",
+        "sampled": 295,
+        "sha256": "1304f8fa360581835f5cd2e8d291fba96cc030b3d0a5a0a519e0d2ddd44d33f0"
+      },
+      {
+        "file": "video6.mp4",
+        "registered": 308,
+        "relative_path": "map_sources/video6.mp4",
+        "sampled": 311,
+        "sha256": "9aa730e3eb893b4e1b4820b6dd21aba398a3adaf6a388d7c7d9bd96f5755396e"
+      },
+      {
+        "file": "video1.mp4",
+        "registered": 101,
+        "relative_path": "map_sources/video1.mp4",
+        "sampled": 101,
+        "sha256": "0b28a2b17eb9522b59418170c9ea4fc7d05eda6e0fc5fca5c654be4fc65768f2"
+      },
+      {
+        "file": "video2.mp4",
+        "registered": 75,
+        "relative_path": "map_sources/video2.mp4",
+        "sampled": 75,
+        "sha256": "4c723fc51de7bcd94377bc2002f9ba69d52bc569028c9da9ad59a7f1ba19e752"
+      },
+      {
+        "file": "video3.mp4",
+        "registered": 133,
+        "relative_path": "map_sources/video3.mp4",
+        "sampled": 133,
+        "sha256": "5c525d1516c6b9cd42968ae7ebe3bd9856b344744ef20bf9a9ea17c75bacaf84"
+      },
+      {
+        "file": "video4.mp4",
+        "registered": 149,
+        "relative_path": "map_sources/video4.mp4",
+        "sampled": 149,
+        "sha256": "c2f48b7d603e300a57693be5493b1be8498d2f5c49f960430bed13d0ceba6fd1"
+      },
+      {
+        "file": "map_slow.mp4",
+        "registered": 144,
+        "relative_path": "map_sources/map_slow.mp4",
+        "sampled": 146,
+        "sha256": "5e64e32074bf4da06ca05bc1902a82dc9dfd62b98ab4d3f3ac23e39864f0f5bb"
+      },
+      {
+        "file": "map_slow_around.mp4",
+        "registered": 199,
+        "relative_path": "map_sources/map_slow_around.mp4",
+        "sampled": 204,
+        "sha256": "03d00bdeb075919557d760748ef68e854c2f4319d23c2eea8a1cca6965c7d088"
+      },
+      {
+        "file": "map_pillar.mp4",
+        "registered": 291,
+        "relative_path": "map_sources/map_pillar.mp4",
+        "sampled": 291,
+        "sha256": "710f0b64c1fd80908f9cf3f204c7a012738a23011b7618b620ef480d288098e5"
+      },
+      {
+        "file": "map_tv.mp4",
+        "registered": 203,
+        "relative_path": "map_sources/map_tv.mp4",
+        "sampled": 203,
+        "sha256": "b4cfd8738ad1280dbca0cd7aaf43cf59d9e03cb30cda8de58eb58049655a7aac"
+      }
+    ],
+    "derived_from_candidate_reference_intrinsics": false,
+    "fitted_to_query_video": false,
+    "held_out_sources": [
+      "video7.mp4"
+    ],
+    "kind": "fixed_pre_video7_query_prior",
+    "physical_calibration_verified": false,
+    "provenance_file": "C:\\Users\\Administrator\\Desktop\\巴展样机\\maps\\all_recordings_tv_pillar\\frozen.json",
+    "provenance_sha256": "75cd2d55fd13507e5a3b9ed72056c9be1218cf4e95fc9a7de250eb4f6c4677b5"
+  },
+  "width": 960
+}
